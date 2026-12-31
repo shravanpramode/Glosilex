@@ -6,7 +6,7 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 
 | Stage | What | State |
 |---|---|---|
-| G1 | AI calls on the server, basic protection, tests | All four tools and the report summary work with the real AI service and database on a local copy. They also work on a Vercel preview. **The live site is still the old version** |
+| G1 | AI calls on the server, basic protection, tests | All four tools and the report summary work with the real AI service and database on a local copy. **Live since 31 December 2026** (commit `714afe8`; the version before it was `625f34f`) |
 | G2 | Measure the answers and choose a model | Not started |
 | G3 | New home page | Not started |
 | G4 | New look for the four tools and the report | Not started |
@@ -32,7 +32,7 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 - [x] Classify, ICP and Contracts finish with real services. Measured on 31 December 2026: 8 of 8 runs, about 27 to 34 seconds each.
 - [x] The report summary with real services: 3 of 3 module types, 3 to 4 seconds each.
 - [x] The same on a Vercel preview. Measured on 31 December 2026: 4 of 4 tools finished in 7 to 28 seconds (one run each), every cited document came from the search, and no AI key was in the page.
-- [ ] The live site.
+- [x] The live site. Measured on 31 December 2026: Ask, Classify, Contracts, ICP and the report summary all finished, no AI key in the page.
 
 ### Decisions
 
@@ -53,7 +53,8 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 - **Request counts are per server copy**, so the limit is soft. Hard caps: a small prepaid balance with auto-reload off, and a Firewall rule.
 - **The citation check covers Ask only,** and only document names. It does not check section numbers or whether the text supports the claim. Classify, ICP and Contracts come in G2.
 - **Contracts still works from extracted clauses,** the same design that failed in ICP. No loss seen in 4 runs, but that is few. Test it in G2, then change it if needed.
-- **Contracts can cite a document the search did not return:** 1 of 4 real runs cited `Country_Risk_Reference`. Ask warns about this; the other tools do not yet.
+- **Contracts can cite a document the search did not return:** 2 of 6 real runs (`Country_Risk_Reference`, `FTDR_Act_1992`). Ask warns about this; the other tools do not yet.
+- **Telling the model which documents it has does not fully stop this in Ask.** The first live answer still cited `SCOMET_List_2025` without being shown it, and the warning appeared as designed. Likely reason: a question with "ECCN" searches only the US rules, even when India is ticked, while the answer format still asks for an India section. Decide in G2: always search every ticked rule set.
 - **Real runs against the expected contract scores:** S21 20 (about 20 expected), S22 80 (70 to 80), S23 60 (50 to 60), S24 60 (about 30). One run each; the expected scores have not been reviewed.
 - **Test rows in the live database:** one click-test run on 31 December 2026 (about 15:38 to 15:41 India time) used the real address from the new `.env`, so invented test results were probably saved. The test build now always uses the stand-in, and a test that contacts an outside service fails. Removing the rows needs a yes.
 - **Vercel also holds database admin settings** (`SUPABASE_SERVICE_ROLE_KEY` and others, added on 27 August by the Supabase connection). Glosilex does not use them and they are not in the page. Removing them is safer.
