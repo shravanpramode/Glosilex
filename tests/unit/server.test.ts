@@ -8,6 +8,7 @@ import { fromProvider } from '../../server/errors';
 import { resetLimits, spend } from '../../server/limits';
 import { fill } from '../../server/run';
 import { detectJurisdiction } from '../../server/search';
+import { sourcesNotFound } from '../../server/tools/ask';
 
 let fake: any;
 const KEY = 'test-gemini-key-not-real-0001';
@@ -42,6 +43,19 @@ describe('answers', () => {
     const cited = last.data.answer.match(/\[Source: ([^,]+)/)[1];
     expect(last.data.chunks.map((c: any) => c.document_name)).toContain(cited);
     expect(last.data.model).toBe(DEFAULT_ANSWER_MODEL);
+  });
+  it('warns when the answer cites a document search did not return, and only then', async () => {
+    expect((await call('ask', ASK)).last.data.answer).not.toContain('Check this answer');
+    fake.setMode({ gemini: 'unseen_source' });
+    expect((await call('ask', ASK)).last.data.answer).toMatch(/^Check this answer: it cites TEST_NEVER_FOUND,/);
+  });
+  it('tells the model which documents were found', async () => {
+    await call('ask', ASK);
+    expect(sent('gemini').at(-1).system).toContain('DOCUMENTS FOUND FOR THIS QUESTION: TEST_EAR_Part774.');
+  });
+  it('does not warn about the visitor\'s own file or an earlier analysis', () => {
+    const answer = '[Source: UPLOADED DOCUMENT, Section: 2] [Source: deal_terms.pdf, Section: 1] [Source: SEEN_EARLIER, Section: 1; Source: NOT_SEEN, Section: 2]';
+    expect(sourcesNotFound(answer, [], 'x [Source: SEEN_EARLIER, Section: 1]')).toEqual(['NOT_SEEN']);
   });
   it('searches with gemini-embedding-001 at 768 numbers', async () => {
     await call('ask', ASK);
@@ -206,4 +220,8 @@ describe('small parts', () => {
     expect(detectJurisdiction('Is this on the USML?')).toEqual(['ITAR_US']);
     expect(detectJurisdiction('Can I ship this chip?')).toEqual(['SCOMET_INDIA', 'EAR_US']);
   });
+  it.each(['a chip for military use', 'a sensor for nuclear research', 'a linear amplifier', 'bismuth wafers'])(
+    'a word inside another word does not pick a rule set: %s', q => expect(detectJurisdiction(q)).toEqual(['SCOMET_INDIA', 'EAR_US']));
+  it.each([['Two ECCNs?', 'EAR_US'], ['ITAR, please', 'ITAR_US'], ['Under SCOMET?', 'SCOMET_INDIA'], ['defense articles', 'ITAR_US']])(
+    'a whole word does: %s', (q, set) => expect(detectJurisdiction(q)).toEqual([set]));
 });

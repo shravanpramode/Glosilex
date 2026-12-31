@@ -9,14 +9,17 @@ const calls = async (to: string) => (await (await fetch(`${FAKE}/__calls`)).json
 
 const outside: string[] = [];
 test.beforeEach(async ({ page }) => {
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); // no outside downloads
+  // Nothing may leave this computer: not to an AI service, not to the real database.
+  await page.route(url => !['localhost', '127.0.0.1'].includes(url.hostname), r => {
+    if (!['image', 'font', 'stylesheet'].includes(r.request().resourceType())) outside.push(new URL(r.request().url()).hostname);
+    return r.abort();
+  });
   // The build has one database address in it; send each lane's saves to its own stand-in.
   if (lane) await page.route('http://127.0.0.1:4310/**', r => r.continue({ url: r.request().url().replace(':4310', `:${4310 + lane}`) }));
   await setMode({});
   outside.length = 0;
-  page.on('request', r => { if (/generativelanguage|aiplatform|anthropic/.test(r.url())) outside.push(r.url()); });
 });
-test.afterEach(() => { expect(outside, 'the page must never call an AI service itself').toEqual([]); });
+test.afterEach(() => { expect(outside, 'the page contacted an outside service').toEqual([]); });
 
 const ask = async (page: Page, question = 'What ECCN applies to this chip?') => {
   await page.goto('/ask');
@@ -41,6 +44,13 @@ test('Ask: question, answer, cited rule, saved', async ({ page }) => {
   await page.getByRole('button', { name: /Show|View/ }).filter({ hasNotText: 'Citations' }).last().click();
   await expect(page.getByText('programmable logic devices are listed here').first()).toBeVisible();
   await expect.poll(async () => (await calls('save')).map((c: any) => c.table)).toContain('conversations');
+});
+
+test('Ask: a citation the search did not return is pointed out', async ({ page }) => {
+  await setMode({ gemini: 'unseen_source' });
+  await ask(page);
+  await expect(page.getByText(/Check this answer: it cites TEST_NEVER_FOUND/)).toBeVisible();
+  await expect(page.getByText('Test answer: the part is listed.')).toBeVisible();
 });
 
 test('Ask: an example question fills the box and can be sent', async ({ page }) => {

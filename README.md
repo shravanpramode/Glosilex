@@ -904,7 +904,7 @@ npm run dev
 | Type check | `npm run lint` | Runs `tsc --noEmit` |
 | Server tests | `npm test` | No key or credit needed; uses stand-in services |
 | Click tests | `npm run test:clicks` | Builds, searches the files for keys, then clicks through every tool in Edge |
-| Fault trials | `npm run test:faults` | Breaks the server code in 19 ways and checks a test notices each |
+| Fault trials | `npm run test:faults` | Breaks the server code in 22 ways and checks a test notices each |
 | Live check | `npm run check:live` | Asks one real question on a running copy. Uses a little AI credit |
 | Clean | `npm run clean` | Removes `dist/` folder |
 

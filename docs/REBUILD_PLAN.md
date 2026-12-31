@@ -6,7 +6,7 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 
 | Stage | What | State |
 |---|---|---|
-| G1 | AI calls on the server, basic protection, tests | Code done and tested with stand-in services. **Not yet tried with the real AI service and database** |
+| G1 | AI calls on the server, basic protection, tests | Ask works with the real AI service and database on a local copy. **The other three tools have not been tried with real services; nothing is deployed** |
 | G2 | Measure the answers and choose a model | Not started |
 | G3 | New home page | Not started |
 | G4 | New look for the four tools and the report | Not started |
@@ -26,9 +26,10 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 
 **Done when**
 - [x] No AI key in the page files. Measured: 0 matches for 8 patterns in 4 files. The same search finds 3 of them in the August build.
-- [x] All four tools and the report run in a browser. Measured: 16 of 16 click tests, with stand-in services.
-- [x] Server tests pass. Measured: 39 of 39, and all 19 faults put back on purpose were noticed.
-- [ ] A real question gets an answer that cites stored rules (`npm run check:live`). Needs a key with credit.
+- [x] All four tools and the report run in a browser. Measured: 17 of 17 click tests, with stand-in services.
+- [x] Server tests pass. Measured: 50 of 50, and all 22 faults put back on purpose were noticed.
+- [x] A real question gets an answer that cites stored rules (Ask only). Measured on 31 December 2026: 14 of 14 answers after the two fixes below cited only documents the search returned. Before them, 1 of 15 did not. This does not show the answers are right; that is G2.
+- [ ] Classify, ICP and Contracts with real services.
 - [ ] The same on a Vercel preview.
 
 ### Decisions
@@ -41,11 +42,14 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 | Default model `gemini-3.5-flash-lite` | The old model, `gemini-2.5-flash`, closed on 1 December 2026 and Google sends its requests to this one (published). So this keeps today's behavior, by name. Published price: US$0.30 in, US$2.50 out per million tokens | **Picking the "best" model now:** nothing has been measured; that is G2 |
 | Keep `gemini-embedding-001` at 768 numbers | All 15,948 stored rule pieces were made with it. Google lists it until May 2028 (published) | **A newer one:** every piece would have to be made again, with no evidence of a gain |
 | Try again only when the service is busy | Waiting cannot refill a balance or fix a key | **Retry everything:** that caused the long silent wait |
+| If an Ask answer cites a document the search did not return, say so above the answer | The model's instructions list every document in the library, so it once cited the SCOMET list without being shown it. It is rare, so only a check in code is reliable. The model is now also told which documents it has | **Only a better instruction:** no guarantee. **Deleting the citation:** hides that a claim has no support. **Hiding the answer:** loses the good parts |
+| Match whole words when picking rule sets | "military" contains "itar" and "nuclear" contains "ear", so ordinary questions lost the Indian rules without a word | **Asking the model to pick:** one more paid call for a simple job |
 | Count requests in memory for now | Free and nothing to set up | **A shared counter (database or Redis):** exact, but a new service for a site with no users. The Vercel Firewall rule is the better next step |
 
 ### Open risks
 - **Request counts are per server copy**, so the limit is soft. Hard caps: a small prepaid balance with auto-reload off, and a Firewall rule.
-- **Rule search has not been run since the database was restored** on 31 December.
+- **The citation check covers Ask only,** and only document names. It does not check section numbers or whether the text supports the claim. Classify, ICP and Contracts come in G2.
+- **Test rows in the live database:** one click-test run on 31 December 2026 (about 15:38 to 15:41 India time) used the real address from the new `.env`, so invented test results were probably saved. The test build now always uses the stand-in, and a test that contacts an outside service fails. Removing the rows needs a yes.
 - **Vercel:** the functions load in plain Node and the documented limits fit (300 seconds; 4.5 MB per request), but nothing has been deployed.
 
 ## G2: measure the answers
@@ -89,7 +93,7 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 
 | Priority | What | Why | When |
 |---|---|---|---|
-| 1 | Add credit and a new server key, then run `npm run check:live` | The only way to prove answers work | Now |
+| 1 | Remove the test rows from the live database; try Classify, ICP and Contracts with real services | The rows are invented; only Ask has been tried for real | Now, with a yes for the rows |
 | 2 | Deploy a preview, then the live site | The live site cannot answer today | After 1 passes, with a yes for each |
 | 3 | Remove `VITE_GEMINI_API_KEY` from Vercel and delete the old key | It is readable in the live page code | Right after the live deploy; first confirm the agent uses a different key |
 | 4 | Add one Vercel Firewall rate-limit rule for `/api/` (one is included on the free plan, published) | The built-in limit is soft | With the live deploy |

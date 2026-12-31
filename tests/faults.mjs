@@ -24,6 +24,9 @@ const FAULTS = [
   ['an answer is given with no rules behind it', 'server/search.ts', 'if (!all.length)', 'if (false)', 'rules'],
   ['a failed search is hidden', 'server/search.ts', "if (error) throw new ToolError('search_failed'", "if (error) return []; if (false) throw new ToolError('search_failed'", 'search down'],
   ['a contract nobody assessed is shown', 'server/tools/contracts.ts', 'if (!adequacyAssessment.length)', 'if (false)', 'no clause was assessed'],
+  ['a citation nobody searched for is not pointed out', 'server/tools/ask.ts', 'if (missing.length)', 'if (false)', 'did not return'],
+  ['the model is not told which documents it has', 'server/tools/ask.ts', 'DOCUMENTS FOUND FOR THIS QUESTION: ${given}.', '', 'which documents were found'],
+  ['a word inside a word picks a rule set', 'server/search.ts', "`\\\\b(${words.join('|')})s?\\\\b`", "`(${words.join('|')})`", 'inside another word'],
   ['Resume starts from the beginning', 'server/tools/classify.ts', 'partial: partialData } = input;', 'partial: _p } = input; const partialData = undefined as any;', 'continues'],
   ['the log repeats what the provider said', 'server/errors.ts', "(${err?.name ?? 'Error'})`", "(${err?.name ?? 'Error'}) ${text}`", 'logs'],
 ];

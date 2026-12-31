@@ -15,8 +15,9 @@ export function detectJurisdiction(queryText: string): string[] {
   const itar = ['itar', 'usml', 'ddtc', 'munitions', 'defense article', 'defence article',
     'technical data', 'commodity jurisdiction', 'state department', 'brokering',
     'defense service', 'defence service', 'taa', 'manufacturing license agreement'];
-  const lower = queryText.toLowerCase();
-  const has = (words: string[]) => words.some(w => lower.includes(w));
+  // Whole words only: "military" contains "itar" and "nuclear" contains "ear", and
+  // each used to switch the search to a rule set nobody had asked for.
+  const has = (words: string[]) => new RegExp(`\\b(${words.join('|')})s?\\b`, 'i').test(queryText);
 
   const matched: string[] = [];
   if (has(scomet)) matched.push('SCOMET_INDIA');

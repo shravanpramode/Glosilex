@@ -70,7 +70,7 @@ export function startFake(port = 0) {
         if (mode.gemini === 'busy' || (mode.gemini === 'busy_once' && nth === 1)) return send(...googleError(503, 'UNAVAILABLE', 'The model is overloaded.'));
         if (embed) return send(200, { embeddings: [{ values: Array(768).fill(0.01) }], embedding: { values: Array(768).fill(0.01) } });
         const text = mode.gemini === 'broken_json' && json?.generationConfig?.responseMimeType ? '{"clauses": ['
-          : mode.gemini === 'no_clauses' && user.startsWith('Assess adequacy') ? '{"clauses": []}' : reply(system, user);
+          : mode.gemini === 'no_clauses' && user.startsWith('Assess adequacy') ? '{"clauses": []}' : mode.gemini === 'unseen_source' ? reply(system, user).replace('6. CITATIONS:', '6. CITATIONS: [Source: TEST_NEVER_FOUND, Section: 1]') : reply(system, user);
         const answer = () => send(200, { candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: mode.gemini === 'cut_off' ? 'MAX_TOKENS' : 'STOP' }] });
         return mode.slowMs ? setTimeout(answer, mode.slowMs) : answer();
       }
