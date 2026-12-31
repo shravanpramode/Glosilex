@@ -44,5 +44,6 @@ function need(what: string, ...names: string[]): string {
 export const geminiKey = () => need('Gemini key', 'GEMINI_API_KEY');
 export const claudeKey = () => need('Claude key', 'ANTHROPIC_API_KEY');
 // The database address and its public ("anon") key are not secret; the page uses them too.
-export const databaseUrl = () => need('Database address', 'SUPABASE_URL', 'VITE_SUPABASE_URL');
-export const databaseKey = () => need('Database public key', 'SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY');
+// The page's own settings come first, so page and server can never use two databases.
+export const databaseUrl = () => need('Database address', 'VITE_SUPABASE_URL', 'SUPABASE_URL');
+export const databaseKey = () => need('Database public key', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_ANON_KEY');

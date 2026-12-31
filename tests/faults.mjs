@@ -28,6 +28,8 @@ const FAULTS = [
   ['the model is not told which documents it has', 'server/tools/ask.ts', 'DOCUMENTS FOUND FOR THIS QUESTION: ${given}.', '', 'which documents were found'],
   ['a word inside a word picks a rule set', 'server/search.ts', "`\\\\b(${words.join('|')})s?\\\\b`", "`(${words.join('|')})`", 'inside another word'],
   ['ICP grades something other than the document', 'server/tools/icp.ts', "const icpText = input.icpText.trim() || 'No ICP provided';", "const icpText = input.icpText.trim().slice(0, 40) || 'No ICP provided';", 'original document'],
+  ['raw math symbols reach the visitor', 'server/answerModel.ts', 'const text = plainMath(await withRetry(run, signal => ask(model, prompt, signal)));', 'const text = await withRetry(run, signal => ask(model, prompt, signal));', 'raw math'],
+  ['the server prefers a different database than the page', 'server/config.ts', "'VITE_SUPABASE_URL', 'SUPABASE_URL'", "'SUPABASE_URL', 'VITE_SUPABASE_URL'", 'rules search found'],
   ['Resume starts from the beginning', 'server/tools/classify.ts', 'partial: partialData } = input;', 'partial: _p } = input; const partialData = undefined as any;', 'continues'],
   ['the log repeats what the provider said', 'server/errors.ts', "(${err?.name ?? 'Error'})`", "(${err?.name ?? 'Error'}) ${text}`", 'logs'],
 ];

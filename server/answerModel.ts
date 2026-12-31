@@ -62,6 +62,17 @@ async function askClaude(model: string, p: Prompt, signal: AbortSignal): Promise
   return text;
 }
 
+const SYMBOLS: Record<string, string> = { ge: '≥', geq: '≥', le: '≤', leq: '≤', times: '×', approx: '≈', cdot: '·', mu: 'µ', pm: '±' };
+/** Models sometimes write "$\\ge 5 \\times 10^5$"; the page would show it raw. Turns it into "≥ 5 × 10⁵". */
+export const plainMath = (text: string) =>
+  text.replace(/\$([^$\n]{0,80}\\(?:geq?|leq?|times|approx|cdot|mu|pm|text|mathrm)(?![a-z])[^$\n]{0,80})\$/g, (whole, inner: string) => {
+    const plain = inner
+      .replace(/\\{1,2}(?:text|mathrm)\{([^}]*)\}/g, '$1')
+      .replace(/\\{1,2}(geq?|leq?|times|approx|cdot|mu|pm)(?![a-z])/g, (_m, name: string) => SYMBOLS[name])
+      .replace(/\^\{?(-?\d+)\}?/g, (_m, n: string) => [...n].map(c => (c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(c)])).join(''));
+    return plain.includes('\\') ? whole : plain; // something unknown: leave it as it was
+  });
+
 export const stripFences = (raw: string) =>
   raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
 
@@ -103,7 +114,7 @@ export async function callModel(run: Run, prompt: Prompt): Promise<string> {
   if (!ask) throw new ToolError('not_configured', 'ANSWER_MODEL must start with gemini- or claude-');
 
   for (let tries = 1; ; tries++) {
-    const text = await withRetry(run, signal => ask(model, prompt, signal));
+    const text = plainMath(await withRetry(run, signal => ask(model, prompt, signal)));
     if (!prompt.json) return text;
     const clean = stripFences(text);
     try { JSON.parse(clean); return clean; }

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 // @ts-ignore plain JavaScript helper
 import { startFake } from '../fake/upstream.mjs';
 import { handleTool } from '../../server/handler';
-import { setFirstWait, stripFences } from '../../server/answerModel';
+import { plainMath, setFirstWait, stripFences } from '../../server/answerModel';
 import { DEFAULT_ANSWER_MODEL, LIMITS } from '../../server/config';
 import { fromProvider } from '../../server/errors';
 import { resetLimits, spend } from '../../server/limits';
@@ -29,7 +29,7 @@ const sent = (to: string) => fake.calls().filter((c: any) => c.to === to);
 
 beforeAll(async () => {
   fake = await startFake();
-  Object.assign(process.env, { GOOGLE_GEMINI_BASE_URL: fake.url, ANTHROPIC_BASE_URL: fake.url, GEMINI_API_KEY: KEY, ANTHROPIC_API_KEY: 'test-claude-key', SUPABASE_URL: fake.url, SUPABASE_ANON_KEY: 'test-public-key' });
+  Object.assign(process.env, { GOOGLE_GEMINI_BASE_URL: fake.url, ANTHROPIC_BASE_URL: fake.url, GEMINI_API_KEY: KEY, ANTHROPIC_API_KEY: 'test-claude-key', VITE_SUPABASE_URL: fake.url, VITE_SUPABASE_ANON_KEY: 'test-public-key', SUPABASE_URL: 'http://127.0.0.1:9', SUPABASE_ANON_KEY: 'other-database' });
   setFirstWait(5);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -224,6 +224,17 @@ describe('protection', () => {
 describe('small parts', () => {
   it('keeps "$" in inserted text', () => expect(fill('a {{x}} b', { x: '$& $1 $$' })).toBe('a $& $1 $$ b'));
   it('removes code fences', () => expect(stripFences('```json\n{"a":1}\n```')).toBe('{"a":1}'));
+  it.each([
+    [String.raw`dose $\ge 5 \times 10^5\text{ Rads (Si)}$ or more`, 'dose ≥ 5 × 10⁵ Rads (Si) or more'],
+    [JSON.stringify({ a: String.raw`$5 \times 10^{-3}$` }), '{"a":"5 × 10⁻³"}'],
+    ['costs $400,000 and $5 more', 'costs $400,000 and $5 more'],
+    [JSON.stringify({ a: '$5\nand $6' }), JSON.stringify({ a: '$5\nand $6' })],
+    [String.raw`$\frac{1}{2} \times 3$`, String.raw`$\frac{1}{2} \times 3$`],
+  ])('shows math as plain text: %s', (raw, plain) => expect(plainMath(raw)).toBe(plain));
+  it('an answer with raw math reaches the visitor as plain text', async () => {
+    fake.setMode({ gemini: 'raw_math' });
+    expect((await call('ask', ASK)).last.data.answer).toContain('limit is ≥ 5 × 10⁵ rads');
+  });
   it('picks ITAR only when asked', () => {
     expect(detectJurisdiction('Is this on the USML?')).toEqual(['ITAR_US']);
     expect(detectJurisdiction('Can I ship this chip?')).toEqual(['SCOMET_INDIA', 'EAR_US']);

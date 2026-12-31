@@ -6,7 +6,7 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 
 | Stage | What | State |
 |---|---|---|
-| G1 | AI calls on the server, basic protection, tests | All four tools and the report summary work with the real AI service and database on a local copy. **Nothing is deployed** |
+| G1 | AI calls on the server, basic protection, tests | All four tools and the report summary work with the real AI service and database on a local copy. They also work on a Vercel preview. **The live site is still the old version** |
 | G2 | Measure the answers and choose a model | Not started |
 | G3 | New home page | Not started |
 | G4 | New look for the four tools and the report | Not started |
@@ -27,11 +27,12 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 **Done when**
 - [x] No AI key in the page files. Measured: 0 matches for 8 patterns in 4 files. The same search finds 3 of them in the August build.
 - [x] All four tools and the report run in a browser. Measured: 18 of 18 click tests, with stand-in services.
-- [x] Server tests pass. Measured: 51 of 51, and all 23 faults put back on purpose were noticed.
+- [x] Server tests pass. Measured: 57 of 57, and all 25 faults put back on purpose were noticed.
 - [x] A real question gets an answer that cites stored rules (Ask only). Measured on 31 December 2026: 14 of 14 answers after the two fixes below cited only documents the search returned. Before them, 1 of 15 did not. This does not show the answers are right; that is G2.
 - [x] Classify, ICP and Contracts finish with real services. Measured on 31 December 2026: 8 of 8 runs, about 27 to 34 seconds each.
 - [x] The report summary with real services: 3 of 3 module types, 3 to 4 seconds each.
-- [ ] The same on a Vercel preview.
+- [x] The same on a Vercel preview. Measured on 31 December 2026: 4 of 4 tools finished in 7 to 28 seconds (one run each), every cited document came from the search, and no AI key was in the page.
+- [ ] The live site.
 
 ### Decisions
 
@@ -55,7 +56,8 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 - **Contracts can cite a document the search did not return:** 1 of 4 real runs cited `Country_Risk_Reference`. Ask warns about this; the other tools do not yet.
 - **Real runs against the expected contract scores:** S21 20 (about 20 expected), S22 80 (70 to 80), S23 60 (50 to 60), S24 60 (about 30). One run each; the expected scores have not been reviewed.
 - **Test rows in the live database:** one click-test run on 31 December 2026 (about 15:38 to 15:41 India time) used the real address from the new `.env`, so invented test results were probably saved. The test build now always uses the stand-in, and a test that contacts an outside service fails. Removing the rows needs a yes.
-- **Vercel:** the functions load in plain Node and the documented limits fit (300 seconds; 4.5 MB per request), but nothing has been deployed.
+- **Vercel also holds database admin settings** (`SUPABASE_SERVICE_ROLE_KEY` and others, added on 27 August by the Supabase connection). Glosilex does not use them and they are not in the page. Removing them is safer.
+- **Ask's second copy of each answer (`compliance_sessions`) is not being saved:** 0 rows after 6 answers. The main copy is. Nothing reads the second one; remove it in G4.
 
 ## G2: measure the answers
 
@@ -98,7 +100,7 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 
 | Priority | What | Why | When |
 |---|---|---|---|
-| 1 | Remove the test rows from the live database | The rows are invented: 6 conversations, 2 classifications, 1 ICP, 1 contract (counted), their session copies and up to 16 anonymous visitors | Now, with a yes for the rows |
+| 1 | Remove the test rows from the live database | The rows are invented: 6 conversations, 2 classifications, 1 ICP, 1 contract and 16 anonymous visitors (counted) | Now, with a yes for the rows |
 | 2 | Deploy a preview, then the live site | The live site cannot answer today | After 1 passes, with a yes for each |
 | 3 | Remove `VITE_GEMINI_API_KEY` from Vercel and delete the old key | It is readable in the live page code | Right after the live deploy; first confirm the agent uses a different key |
 | 4 | Add one Vercel Firewall rate-limit rule for `/api/` (one is included on the free plan, published) | The built-in limit is soft | With the live deploy |

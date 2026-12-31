@@ -18,7 +18,7 @@ for (let lane = 0; lane < lanes; lane++) {
   const fake = `http://127.0.0.1:${4310 + lane}`;
   start(['tests/fake/upstream.mjs', String(4310 + lane)]);
   start(['node_modules/vite/bin/vite.js', 'preview', '--outDir', folder, '--port', String(4300 + lane), '--strictPort', '--host', 'localhost'], {
-    GOOGLE_GEMINI_BASE_URL: fake, SUPABASE_URL: fake, SUPABASE_ANON_KEY: 'test-public-key',
+    GOOGLE_GEMINI_BASE_URL: fake, VITE_SUPABASE_URL: fake, VITE_SUPABASE_ANON_KEY: 'test-public-key',
     GEMINI_API_KEY: 'test-gemini-key-not-real-0001', ANSWER_MODEL: 'gemini-3.5-flash-lite',
   });
   urls.push(`${fake}/__calls`, `http://localhost:${4300 + lane}`);
