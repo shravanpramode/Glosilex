@@ -1,5 +1,12 @@
 # 🔒 SECURITY.md — Glosilex Security Hardening Playbook
 
+> **Out of date (noted 31 December 2026).** This file describes the April 2026
+> version, where the browser called the AI directly. Do not follow its advice to
+> put a Gemini key in a `VITE_` setting or to keep `gemini-2.5-flash`, which
+> Google closed on 1 December 2026. Keys now live only on the server. Current
+> notes: README sections 8 and 13. The embedding rule (`gemini-embedding-001`,
+> 768 numbers) still holds.
+
 > Every security measure in this project, written as reusable prompts and checklists.
 > Specific to the **Glosilex / SemiShield** application (React + Vite + Supabase + Gemini API).
 >
@@ -26,7 +33,7 @@ under any circumstances — not for "upgrades", not for "security improvements",
 |---|---|---|
 | Embedding model | `gemini-embedding-001` | Supabase vector column is `vector(768)` — changing model silently breaks all RAG retrieval |
 | Embedding dimensions | `outputDimensionality: 768` | Must match Supabase stored vectors exactly |
-| LLM model | `gemini-2.5-flash` | GA stable model (released June 2025, supported until Oct 2026) |
+| LLM model | No longer frozen | Set by `ANSWER_MODEL`; see README section 11 |
 | Supabase anon key usage | Client-side only | Service role key must never appear in frontend code |
 | RLS status | Enabled on all user-data tables | Must not be disabled for any reason |
 

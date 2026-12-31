@@ -1,0 +1,99 @@
+# Glosilex rebuild plan
+
+Updated 31 December 2026. Numbers are marked **measured**, **published** (from a provider's own page) or **estimated**.
+
+## Where it stands
+
+| Stage | What | State |
+|---|---|---|
+| G1 | AI calls on the server, basic protection, tests | Code done and tested with stand-in services. **Not yet tried with the real AI service and database** |
+| G2 | Measure the answers and choose a model | Not started |
+| G3 | New home page | Not started |
+| G4 | New look for the four tools and the report | Not started |
+| G5 | Rule-watching agent running again, wording | Not started |
+
+## G1: AI calls on the server
+
+**Why.** The browser called the AI directly, so the key was in the page code for anyone to copy. The live site also could not answer: the account had no credit, and the page tried six times before saying so.
+
+**What changed**
+- Five server functions (`api/`), one per tool plus the report summary.
+- The key is read only on the server. The build stops if a key is in a page file.
+- Limits on text length, request size, and requests per visitor and overall.
+- An empty balance stops at once with a clear message.
+- Opening `/ask` (or any tool) by its address works; before, it went to the home page.
+- The answer model is a setting. If the rule search fails or finds nothing, no answer is written.
+
+**Done when**
+- [x] No AI key in the page files. Measured: 0 matches for 8 patterns in 4 files. The same search finds 3 of them in the August build.
+- [x] All four tools and the report run in a browser. Measured: 16 of 16 click tests, with stand-in services.
+- [x] Server tests pass. Measured: 39 of 39, and all 19 faults put back on purpose were noticed.
+- [ ] A real question gets an answer that cites stored rules (`npm run check:live`). Needs a key with credit.
+- [ ] The same on a Vercel preview.
+
+### Decisions
+
+| Decision | Why | Turned down |
+|---|---|---|
+| Vercel functions beside the present Vite app | Smallest change that hides the key. G3 and G4 replace every page anyway. The functions use the web's standard request and response, so they should move to another framework with little change | **Next.js now:** rebuilds pages that are about to be replaced, and mixes two risks before answers work. **A separate server:** one more thing to host and pay for |
+| One function per tool | The server holds the instructions, so a stranger can only run Glosilex's own tools | **One "forward this prompt" function:** less code, but free AI for anyone who finds it |
+| Send progress while working | A tool runs for many steps. The visitor sees each one, and a stopped run can resume | **One reply at the end:** simpler, but a long blank wait |
+| Default model `gemini-3.5-flash-lite` | The old model, `gemini-2.5-flash`, closed on 1 December 2026 and Google sends its requests to this one (published). So this keeps today's behavior, by name. Published price: US$0.30 in, US$2.50 out per million tokens | **Picking the "best" model now:** nothing has been measured; that is G2 |
+| Keep `gemini-embedding-001` at 768 numbers | All 15,948 stored rule pieces were made with it. Google lists it until May 2028 (published) | **A newer one:** every piece would have to be made again, with no evidence of a gain |
+| Try again only when the service is busy | Waiting cannot refill a balance or fix a key | **Retry everything:** that caused the long silent wait |
+| Count requests in memory for now | Free and nothing to set up | **A shared counter (database or Redis):** exact, but a new service for a site with no users. The Vercel Firewall rule is the better next step |
+
+### Open risks
+- **Request counts are per server copy**, so the limit is soft. Hard caps: a small prepaid balance with auto-reload off, and a Firewall rule.
+- **Rule search has not been run since the database was restored** on 31 December.
+- **Vercel:** the functions load in plain Node and the documented limits fit (300 seconds; 4.5 MB per request), but nothing has been deployed.
+
+## G2: measure the answers
+
+**Why.** Nobody knows how often Glosilex is right. That number decides which model to use and what the site may claim.
+
+**What.** One test set across the four tools. Every model gets the same questions and the same retrieved rules. Compare Claude Haiku 5.5, Claude Sonnet 5.6, Gemini 3.5 Flash-Lite and Gemini 3.8 Flash on accuracy, citations, cost and speed. Code checks citations. One judge from each model family grades the writing, so no family grades only itself.
+
+**Start from what exists.** About 20 written Ask questions from easy to expert, four compliance programs (S17 to S20) and four contracts (S21 to S24) with expected results, all from March 2026.
+
+**Done when:** the expected answers are reviewed by a person, every model has run on the full set, and a short table supports the choice.
+
+**Open risks**
+- The old expected results were drafted with AI help and may be wrong. For example, the notes disagree on which SCOMET category covers military FPGAs. Check each against the rule text before using it.
+- Search is a known weak spot: one contract question once found no SCOMET rules at all. Score search separately from writing, so a model is not blamed for missing rules.
+- The Ask instructions contain two blanks (`{{query}}`, `{{context}}`) that were never filled in. Fix before measuring.
+- Cost: give an estimate before each run, and ask first above US$5.
+
+## G3: new home page
+
+**Why.** It is the first thing a visitor sees, and it should show the working product honestly.
+**What.** Several mockups, all saved and linked from one page; the owner picks.
+**Done when:** the chosen page is built, works on a phone, and every link and button has a click test.
+**Open risks:** copy that promises more than G2 measured. Decide here, once, whether to move to Next.js.
+
+## G4: the four tools and the report
+
+**Why.** Four large pages with their own styles are hard to read and hard to change.
+**What.** One look, using the design system of the owner's other product, with a color and opening section of its own.
+**Done when:** all five pages share the same parts and every control has a click test.
+**Open risks:** losing something useful while simplifying. List each page's sections before removing any.
+
+## G5: the rule-watching agent, and the wording
+
+**Why.** A compliance tool with old rules is misleading. The agent's daily run is off: GitHub disables it after 60 quiet days, and the last run, on 20 November, failed.
+**What.** Read why it failed, fix it, turn it on again, and warn when it stops. Then update the README and portfolio.
+**Done when:** the agent has run on schedule for a week and every public claim matches a measurement.
+**Open risks:** it writes to the live database, so each change needs a yes. Portfolio text says 4 rule systems; the library holds 3 (SCOMET, EAR, ITAR).
+
+## Next steps
+
+| Priority | What | Why | When |
+|---|---|---|---|
+| 1 | Add credit and a new server key, then run `npm run check:live` | The only way to prove answers work | Now |
+| 2 | Deploy a preview, then the live site | The live site cannot answer today | After 1 passes, with a yes for each |
+| 3 | Remove `VITE_GEMINI_API_KEY` from Vercel and delete the old key | It is readable in the live page code | Right after the live deploy; first confirm the agent uses a different key |
+| 4 | Add one Vercel Firewall rate-limit rule for `/api/` (one is included on the free plan, published) | The built-in limit is soft | With the live deploy |
+| 5 | Review the expected answers for G2 | Everything in G2 depends on them | Start of G2 |
+| 6 | Limit who can read `compliance_reports` | Any visitor can read every row | Before inviting anyone; changes the live database |
+| 7 | Check that `privacy@glosilex.com` exists | It is shown on the site | Before G3 ends |
+| 8 | Remove unused parts: `CredentialsModal.tsx`, `src/services/reports.ts`, five packages, header menu items marked "future update" | Less to explain and maintain | G4, after a yes to delete |

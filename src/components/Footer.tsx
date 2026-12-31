@@ -7,10 +7,10 @@ const MODAL_CONTENT: Record<NonNullable<ModalKey>, { title: string; body: React.
     title: 'Privacy Policy',
     body: (
       <div className="space-y-4 text-sm text-[#8899aa] leading-relaxed">
-        <p><strong className="text-white">Data you upload</strong> — Datasheets, contracts, and ICP documents you upload are processed in memory for the duration of your session only. They are not stored on our servers after your session ends.</p>
-        <p><strong className="text-white">Session data</strong> — API credentials you enter are held in browser session memory and cleared when you close the tab or click logout. They are never transmitted to or stored by GloSilex servers.</p>
+        <p><strong className="text-white">What you type and upload</strong> — Your text goes to our server, which sends it to the AI service to write the answer. We do not keep the uploaded file itself.</p>
+        <p><strong className="text-white">What we save</strong> — Questions, answers and results, which can quote your document, are saved in our database under a random ID for this browser. There is no login and no delete button yet, so please do not upload confidential documents.</p>
         <p><strong className="text-white">No tracking</strong> — GloSilex does not use advertising trackers, analytics cookies, or third-party profiling. Usage telemetry, if any, is anonymised and used solely to improve response quality.</p>
-        <p><strong className="text-white">Third-party processors</strong> — AI inference is performed via Google Gemini APIs. Vector search runs on Supabase pgvector. Both operate under their respective data processing agreements.</p>
+        <p><strong className="text-white">Third-party processors</strong> — The AI service is Google Gemini or Anthropic Claude, depending on the setting in use. The rules and your results are stored with Supabase.</p>
         <p><strong className="text-white">Contact</strong> — For privacy inquiries write to <span className="text-[#2dd4bf]">privacy@glosilex.com</span></p>
       </div>
     ),

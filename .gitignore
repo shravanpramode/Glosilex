@@ -9,3 +9,15 @@ coverage/
 
 # local convenience copy with the project id baked in — not for the repo
 agent/*.READY.json
+
+# Local working rules and assistant skills - kept off the public repository
+.claude/
+CLAUDE.md
+AGENTS.md
+.codex/
+
+# Test output
+test-results/
+.test-site/
+.test-faults/
+playwright-report/

@@ -12,6 +12,7 @@ import { extractTextFromFile, getFileTypeLabel } from '../utils/fileParser';
 import { runContractChain, ContractResult, ClauseAudit, PartialContractData } from '../lib/contractService';
 import { normalizeContractResult } from '../lib/reportService';
 import { LoadingSteps } from '../components/LoadingSteps';
+import { failureMessage, retryMessage } from '../lib/api';
 import { RiskBadge } from '../components/RiskBadge';
 import { cleanContent } from '../utils/contentCleaner';
 import { ProductSummaryCard } from '../components/ProductSummaryCard';
@@ -225,12 +226,14 @@ export const Contracts: React.FC = () => {
     setLoadingSteps(['Extracting contract clauses...','Retrieving regulatory requirements...','Assessing clause adequacy...','Identifying gaps and risks...','Generating compliant clause language...']);
     setCurrentStep(0);
     try {
-      const assessmentResult = await runContractChain(
-        uploadedFileText,
-        uploadedFileName || 'Uploaded Contract',
+      const assessmentResult = await runContractChain({
+        contractText: uploadedFileText,
+        contractName: uploadedFileName || 'Uploaded Contract',
         reviewScope,
         jurisdictions,
-        (step) => {
+        partial: resumeFromPartial ? (partialContractData ?? undefined) : undefined,
+      }, {
+        onProgress: (step) => {
           setRetryStatus(null);
           if (step.includes('Extracting')) setCurrentStep(0);
           else if (step.includes('Retrieving')) setCurrentStep(1);
@@ -238,31 +241,17 @@ export const Contracts: React.FC = () => {
           else if (step.includes('Identifying')) setCurrentStep(3);
           else if (step.includes('Generating')) setCurrentStep(4);
         },
-        (attempt, delayMs, reason) => {
-          setRetryStatus(
-            `Gemini ${reason === '429 rate-limit' ? 'rate limited' : 'overloaded'} — retrying in ${Math.round(delayMs / 1000)}s (attempt ${attempt}/6)`
-          );
-          setTimeout(() => setRetryStatus(null), delayMs + 200);
-        },
-        (partial) => setPartialContractData(partial),
-        resumeFromPartial ? (partialContractData ?? undefined) : undefined
-      );
+        onRetry: (notice) => setRetryStatus(retryMessage(notice)),
+        onPartial: setPartialContractData,
+      });
       setResult(assessmentResult);
       setPartialContractData(null);
       const firstGap = assessmentResult.clauseAudit.find(c => c.status !== 'ADEQUATE');
       if (firstGap) setSelectedClause(firstGap);
     } catch (err: any) {
       console.error('Assessment failed:', err);
-      const errMsg = String(err?.message || JSON.stringify(err) || '');
-      if (errMsg.includes('503') || errMsg.includes('UNAVAILABLE')) {
-        setError('Gemini is temporarily overloaded (Google-side issue). This is not a problem with your input or connection. Please wait 2–3 minutes and click Retry — your next attempt will likely succeed.');
-      } else if (errMsg.includes('429') || errMsg.includes('RESOURCE_EXHAUSTED')) {
-        setError('Gemini API rate limit reached. Please wait 1–2 minutes before retrying.');
-      } else if (errMsg.includes('empty response')) {
-        setError('Gemini returned an empty response — this occasionally happens on complex inputs. Please retry.');
-      } else {
-        setError('An error occurred during the assessment. Please check your connection and try again.');
-      }
+      setRetryStatus(null);
+      setError(failureMessage(err));
     } finally { setIsLoading(false); }
   };
 

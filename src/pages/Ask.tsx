@@ -1,5 +1,3 @@
-import { callGemini } from '../lib/gemini';
-import { GLOBAL_SYSTEM_PROMPT, QA_PROMPT } from '../lib/prompts';
 import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -9,8 +7,8 @@ import {
   Database, Layers, Activity, AlertTriangle,
   Search, Scale, FileWarning, RefreshCw, Users, BookMarked
 } from 'lucide-react';
-import { detectJurisdiction, retrieveChunks, retrievePerJurisdiction } from '../services/retrieval';
-import { generateHypotheticalDoc } from '../lib/hyde';
+import { callTool, failureMessage, retryMessage } from '../lib/api';
+import type { AskInput, AskOutput } from '../../shared/types';
 import { saveSession } from '../utils/session';
 import { getSupabase, getUserId } from '../services/supabase';
 import { parseCitations } from '../utils/citations';
@@ -30,32 +28,6 @@ interface Message {
   citations?: any[];
   dualFlag?: boolean;
   chunksUsed?: any[];
-}
-
-function buildAskQuery(userQuery: string): string {
-  const t = userQuery.toLowerCase();
-  const parts = [userQuery];
-  if (t.includes('fpga') || t.includes('programmable') || t.includes('logic device'))
-    parts.push('ECCN 3A001.a.7 SCOMET 8A301 field programmable logic device control threshold I/O count');
-  if (t.includes('gan') || t.includes('amplifier') || t.includes('rf') || t.includes('microwave'))
-    parts.push('ECCN 3A001.b.4 GaN GaAs RF microwave power amplifier frequency SCOMET 3A');
-  if (t.includes('scomet') || t.includes('india') || t.includes('dgft') || t.includes('category'))
-    parts.push('SCOMET Category 8A 6A 3A controlled item license DGFT India Foreign Trade Policy');
-  if (t.includes('eccn') || t.includes('ear') || t.includes('bis') || t.includes('export control'))
-    parts.push('EAR Commerce Control List ECCN BIS Bureau of Industry Security license required');
-  if (t.includes('satellite') || t.includes('space') || t.includes('mil-prf') || t.includes('radiation'))
-    parts.push('ECCN 9A515 space qualified radiation hardened satellite spacecraft microcircuit MIL-PRF-38535');
-  if (t.includes('penalty') || t.includes('violation') || t.includes('enforcement'))
-    parts.push('EAR export violation penalty fine denial order BIS enforcement SCOMET DGFT penalty provision');
-  if (t.includes('re-export') || t.includes('reexport') || t.includes('deemed export'))
-    parts.push('EAR deemed export re-export technology transfer foreign national 15 CFR Part 734');
-  if (t.includes('icp') || t.includes('compliance program') || t.includes('internal'))
-    parts.push('Internal Compliance Program ICP export control program management commitment training audit DGFT BIS');
-  if (t.includes('license exception') || t.includes('ear99') || t.includes('no license'))
-    parts.push('EAR license exception EAR99 no license required NLR LVS TMP STA BIS authorization');
-  if (t.includes('country') || t.includes('embargo') || t.includes('sanction'))
-    parts.push('EAR country group D E embargo sanctioned country OFAC SCOMET destination prohibited');
-  return parts.join('. ');
 }
 
 const KB_ITEMS = {
@@ -240,71 +212,26 @@ export const Ask: React.FC = () => {
 
     try {
       setLoadingSteps([
-        'Embedding your query...',
-        'Retrieving regulatory context...',
-        'Analyzing with Gemini...',
-        'Generating response...',
+        'Reading your question...',
+        'Searching the rules...',
+        'Writing the answer...',
       ]);
       setCurrentStep(0);
 
-      // Route automatically only while the user is on the default corridor. The
-      // moment they tick or untick anything they have expressed an intent, and
-      // silently overriding it would be worse than a slightly broader search.
-      let targetJurisdictions = selectedJurisdictions;
-      const isDefaultScope =
-        selectedJurisdictions.length === 2 &&
-        selectedJurisdictions.includes('SCOMET_INDIA') &&
-        selectedJurisdictions.includes('EAR_US');
-      if (isDefaultScope) {
-        targetJurisdictions = await detectJurisdiction(userQuery);
-      }
-
-      const jurisdictionsChanged =
-        JSON.stringify(targetJurisdictions.sort()) !== JSON.stringify(lastJurisdictions.sort());
-      const isShortFollowUp = userQuery.split(' ').length < 8;
-
-      let finalChunks: any[] = [];
-      let finalAnswer = '';
-
-      if (!jurisdictionsChanged && lastChunks.length > 0 && isShortFollowUp) {
-        setCurrentStep(2);
-        finalChunks = lastChunks;
-        const formattedContext = finalChunks
-          .map((c: any) => `[Source: ${c.document_name} | Section: ${c.section} | Clause: ${c.clause_id}]\n${c.content}`)
-          .join('\n\n');
-        setCurrentStep(3);
-        let systemPrompt = `${GLOBAL_SYSTEM_PROMPT}\n\n${QA_PROMPT}`;
-        if (uploadedFileText) systemPrompt += `\n\nUPLOADED DOCUMENT:\n${uploadedFileText}`;
-        if (hiddenContext) systemPrompt += `\n\nPREVIOUS ANALYSIS CONTEXT (HIDDEN FROM USER):\n${hiddenContext}`;
-        finalAnswer = await callGemini(systemPrompt, `Previous Topic: ${lastTopic}\nFollow-up Question: ${userQuery}`, formattedContext, {
-          onRetry: (attempt, delayMs, reason) => {
-            setRetryStatus(`Gemini ${reason === '429 rate-limit' ? 'rate limited' : 'overloaded'} — retrying in ${Math.round(delayMs / 1000)}s (attempt ${attempt}/6)`);
-            setTimeout(() => setRetryStatus(null), delayMs + 200);
-          }
-        });
-      } else {
-        setCurrentStep(1);
-        const enrichedQuery = buildAskQuery(userQuery);
-        const fullQuery = enrichedQuery + (uploadedFileText ? `\n\nDocument Context: ${uploadedFileText.substring(0, 2000)}` : '');
-        const hydeDoc = await generateHypotheticalDoc(
-          `Export control regulatory answer for: ${enrichedQuery}`
-        );
-        finalChunks = await retrievePerJurisdiction(hydeDoc, targetJurisdictions);
-        setCurrentStep(2);
-        const formattedContext = finalChunks
-          .map((c: any) => `[Source: ${c.document_name} | Section: ${c.section} | Clause: ${c.clause_id}]\n${c.content}`)
-          .join('\n\n');
-        let systemPrompt = `${GLOBAL_SYSTEM_PROMPT}\n\n${QA_PROMPT}`;
-        if (uploadedFileText) systemPrompt += `\n\nUPLOADED DOCUMENT:\n${uploadedFileText}`;
-        if (hiddenContext) systemPrompt += `\n\nPREVIOUS ANALYSIS CONTEXT (HIDDEN FROM USER):\n${hiddenContext}`;
-        finalAnswer = await callGemini(systemPrompt, userQuery, formattedContext, {
-          onRetry: (attempt, delayMs, reason) => {
-            setRetryStatus(`Gemini ${reason === '429 rate-limit' ? 'rate limited' : 'overloaded'} — retrying in ${Math.round(delayMs / 1000)}s (attempt ${attempt}/6)`);
-            setTimeout(() => setRetryStatus(null), delayMs + 200);
-          }
-        });
-        setCurrentStep(3);
-      }
+      // The server picks the rule sets, searches, and writes the answer. Only the
+      // question and its settings leave this page.
+      const { answer: finalAnswer, chunks: finalChunks, searchedJurisdictions } = await callTool<AskOutput>('ask', {
+        question: userQuery,
+        jurisdictions: selectedJurisdictions,
+        documentText: uploadedFileText,
+        earlierAnalysis: hiddenContext,
+        previous: lastTopic && lastChunks.length > 0
+          ? { topic: lastTopic, jurisdictions: lastJurisdictions, chunkIds: lastChunks.map(c => c.id).filter(Boolean) }
+          : null,
+      } satisfies AskInput, {
+        onProgress: step => { setRetryStatus(null); setCurrentStep(['prepare', 'search', 'write'].indexOf(step)); },
+        onRetry: notice => setRetryStatus(retryMessage(notice)),
+      });
 
       setRetryStatus(null);
       // Read the rating from the RISK RATING section, not from the first emoji
@@ -335,7 +262,7 @@ export const Ask: React.FC = () => {
         if (b === 'SCOMET_INDIA') return 1;
         return a.localeCompare(b);
       });
-      const finalJurisdictions = orderedJurisdictions.length > 0 ? orderedJurisdictions : targetJurisdictions;
+      const finalJurisdictions = orderedJurisdictions.length > 0 ? orderedJurisdictions : searchedJurisdictions;
 
       const aiMessage: Message = {
         role: 'assistant',
@@ -349,7 +276,7 @@ export const Ask: React.FC = () => {
       };
 
       setMessages(prev => [...prev, aiMessage]);
-      setLastJurisdictions(finalJurisdictions);
+      setLastJurisdictions(searchedJurisdictions);
       setLastChunks(finalChunks);
       setLastTopic(userQuery);
 
@@ -369,22 +296,12 @@ export const Ask: React.FC = () => {
       } catch (err) { console.error('Failed to save session:', err); }
     } catch (error: any) {
       console.error('Q&A Error:', error);
-      const errMsg = String(error?.message || JSON.stringify(error) || '');
-      let friendlyMsg: string;
-      if (errMsg.includes('503') || errMsg.includes('UNAVAILABLE')) {
-        friendlyMsg = '⚠️ Gemini is temporarily overloaded (Google-side issue — not your connection). Please wait 2–3 minutes and try your question again.';
-      } else if (errMsg.includes('429') || errMsg.includes('RESOURCE_EXHAUSTED')) {
-        friendlyMsg = '⚠️ Gemini API rate limit reached. Please wait 1–2 minutes before asking again.';
-      } else if (errMsg.includes('empty response')) {
-        friendlyMsg = '⚠️ Gemini returned an empty response. This occasionally happens on complex queries — please try again.';
-      } else {
-        friendlyMsg = `Failed to generate a response. Please check your connection and try again.`;
-      }
       setMessages(prev => [...prev, {
         role: 'assistant',
-        content: friendlyMsg,
+        content: failureMessage(error),
       }]);
     } finally {
+      setRetryStatus(null);
       setIsLoading(false);
     }
   };

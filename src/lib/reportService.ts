@@ -1,6 +1,6 @@
-import { callGemini } from './gemini';
+import { callTool } from './api';
+import type { ReportInput, ReportOutput } from '../../shared/types';
 import { getSupabase, getUserId } from '../services/supabase';
-import { REPORT_SYNTHESIS_PROMPT, GLOBAL_SYSTEM_PROMPT } from './prompts';
 import { ClassificationResult } from './classificationService';
 import { ICPResult } from './icpService';
 import { ContractResult } from './contractService';
@@ -205,19 +205,11 @@ export function normalizeContractResult(
 }
 
 export async function synthesizeReport(normalized: NormalizedReport): Promise<string> {
-  const systemPrompt = `${GLOBAL_SYSTEM_PROMPT}\n\n${REPORT_SYNTHESIS_PROMPT}`;
-  
-  const classificationResults = normalized.moduleType === 'classification' ? JSON.stringify(normalized) : 'N/A';
-  const icpResults = normalized.moduleType === 'icp' ? JSON.stringify(normalized) : 'N/A';
-  const contractResults = normalized.moduleType === 'contract' ? JSON.stringify(normalized) : 'N/A';
-
-  const prompt = systemPrompt
-    .replace('{{classification_results}}', classificationResults)
-    .replace('{{icp_results}}', icpResults)
-    .replace('{{contract_results}}', contractResults);
-
-  const response = await callGemini(prompt, 'Synthesize executive summary', '', { temperature: 0.1 });
-  return response;
+  // The findings are enough for a summary. `rawData` repeats them and
+  // `chunksUsed` is the full rule text, so neither is sent.
+  const { rawData, chunksUsed, ...report } = normalized;
+  const { summary } = await callTool<ReportOutput>('report', { moduleType: normalized.moduleType, report } satisfies ReportInput);
+  return summary;
 }
 
 export async function saveReport(

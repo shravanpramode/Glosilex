@@ -1,0 +1,140 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Each lane has its own site and its own stand-in, so lanes cannot disturb each other.
+const lane = Number(process.env.TEST_PARALLEL_INDEX);
+const FAKE = `http://127.0.0.1:${4310 + lane}`;
+test.use({ baseURL: `http://localhost:${4300 + lane}` });
+const setMode = (mode: object) => fetch(`${FAKE}/__mode`, { method: 'POST', body: JSON.stringify(mode) });
+const calls = async (to: string) => (await (await fetch(`${FAKE}/__calls`)).json()).filter((c: any) => c.to === to);
+
+const outside: string[] = [];
+test.beforeEach(async ({ page }) => {
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); // no outside downloads
+  // The build has one database address in it; send each lane's saves to its own stand-in.
+  if (lane) await page.route('http://127.0.0.1:4310/**', r => r.continue({ url: r.request().url().replace(':4310', `:${4310 + lane}`) }));
+  await setMode({});
+  outside.length = 0;
+  page.on('request', r => { if (/generativelanguage|aiplatform|anthropic/.test(r.url())) outside.push(r.url()); });
+});
+test.afterEach(() => { expect(outside, 'the page must never call an AI service itself').toEqual([]); });
+
+const ask = async (page: Page, question = 'What ECCN applies to this chip?') => {
+  await page.goto('/ask');
+  await page.getByLabel('Ask a compliance question').fill(question);
+  await page.getByRole('button', { name: 'Send message' }).click();
+};
+
+for (const path of ['/ask', '/classify', '/icp', '/contracts']) {
+  test(`opening ${path} directly stays there and asks for no credentials`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.locator('textarea').first()).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByText('Supabase Anon Key')).toHaveCount(0);
+  });
+}
+
+test('Ask: question, answer, cited rule, saved', async ({ page }) => {
+  await ask(page);
+  await expect(page.getByText('Test answer: the part is listed.')).toBeVisible();
+  await page.getByRole('button', { name: /View Citations \(1\)|View Citations/ }).click();
+  await page.getByRole('button', { name: /TEST_EAR_Part774 \(1 excerpt\)/ }).click();
+  await page.getByRole('button', { name: /Show|View/ }).filter({ hasNotText: 'Citations' }).last().click();
+  await expect(page.getByText('programmable logic devices are listed here').first()).toBeVisible();
+  await expect.poll(async () => (await calls('save')).map((c: any) => c.table)).toContain('conversations');
+});
+
+test('Ask: an example question fills the box and can be sent', async ({ page }) => {
+  await page.goto('/ask');
+  await page.getByText('What are the penalties for violating US EAR export controls?').first().click();
+  await expect(page.getByLabel('Ask a compliance question')).toHaveValue(/penalties/);
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByText('Test answer: the part is listed.')).toBeVisible();
+});
+
+for (const gemini of ['no_credit_402', 'no_credit_429']) {
+  test(`Ask: ${gemini} shows a clear message at once, after one call`, async ({ page }) => {
+    await setMode({ gemini });
+    const start = Date.now();
+    await ask(page);
+    await expect(page.getByText(/run out of credit/)).toBeVisible({ timeout: 4_000 });
+    expect(Date.now() - start).toBeLessThan(5_000);
+    await expect(page.getByText(/Trying again in/)).toHaveCount(0);
+    expect(await calls('gemini')).toHaveLength(1);
+  });
+}
+
+test('Ask: a busy service shows the wait, then the answer', async ({ page }) => {
+  await setMode({ gemini: 'busy_once' });
+  await ask(page);
+  await expect(page.getByText(/AI service is busy\. Trying again in \d+s \(attempt 2 of 4\)/)).toBeVisible();
+  await expect(page.getByText('Test answer: the part is listed.')).toBeVisible();
+});
+
+test('Classify: result, then report', async ({ page }) => {
+  await page.goto('/classify');
+  await page.locator('textarea').first().fill('FPGA with 500 I/O');
+  await page.getByRole('button', { name: /Run Classification|Classify/ }).last().click();
+  await expect(page.getByText('Test determination summary.').first()).toBeVisible();
+  await page.getByRole('button', { name: /Report/ }).last().click();
+  await expect(page).toHaveURL(/\/report$/);
+  await expect(page.getByText('Test determination summary.').first()).toBeVisible();
+});
+
+test('Classify: no credit shows the message; a stopped run resumes where it stopped', async ({ page }) => {
+  await page.goto('/classify');
+  await page.locator('textarea').first().fill('FPGA with 500 I/O');
+  await setMode({ gemini: 'no_credit_402' });
+  await page.getByRole('button', { name: /Run Classification|Classify/ }).last().click();
+  await expect(page.getByText(/run out of credit/)).toBeVisible();
+  await setMode({ search: 'down' });
+  await page.getByRole('button', { name: 'Retry Classification' }).click();
+  await expect(page.getByText(/rule library could not be searched/)).toBeVisible();
+  await setMode({});
+  await page.getByRole('button', { name: 'Resume from Step 2 of 5' }).click();
+  await expect(page.getByText('Test determination summary.').first()).toBeVisible();
+});
+
+test('ICP: result, then a report with a written summary', async ({ page }) => {
+  await page.goto('/icp');
+  await page.getByPlaceholder('e.g. Acme Semiconductors').fill('Test Co');
+  await page.getByRole('button', { name: '+ Start fresh' }).click();
+  await page.getByRole('button', { name: 'Run ICP Assessment' }).click();
+  await expect(page.getByText('Test gap.').first()).toBeVisible();
+  await page.getByRole('button', { name: /Report/ }).last().click();
+  await expect(page.getByText('Test executive summary.').first()).toBeVisible();
+});
+
+test('Contracts: upload a file, get a result', async ({ page }) => {
+  await page.goto('/contracts');
+  await page.locator('input[type=file]').setInputFiles({ name: 'test.txt', mimeType: 'text/plain', buffer: Buffer.from('Test contract text.') });
+  await page.getByRole('button', { name: /Analyse Contract/ }).click();
+  await expect(page.getByText('Test contract summary.').first()).toBeVisible();
+  await expect(page.getByText('Test replacement clause.').first()).toBeVisible();
+});
+
+test('Contracts and ICP: no credit shows the message', async ({ page }) => {
+  await setMode({ gemini: 'no_credit_402' });
+  await page.goto('/contracts');
+  await page.locator('input[type=file]').setInputFiles({ name: 'test.txt', mimeType: 'text/plain', buffer: Buffer.from('Test contract text.') });
+  await page.getByRole('button', { name: /Analyse Contract/ }).click();
+  await expect(page.getByText(/run out of credit/)).toBeVisible();
+  await page.goto('/icp');
+  await page.getByPlaceholder('e.g. Acme Semiconductors').fill('Test Co');
+  await page.getByRole('button', { name: '+ Start fresh' }).click();
+  await page.getByRole('button', { name: 'Run ICP Assessment' }).click();
+  await expect(page.getByText(/run out of credit/)).toBeVisible();
+});
+
+test('the privacy text opens and says what is saved', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Privacy' }).click();
+  await expect(page.getByText(/saved in our database under a random ID/)).toBeVisible();
+});
+
+test('Ask: a follow-up question gets its own answer', async ({ page }) => {
+  await ask(page);
+  await expect(page.getByText('Test answer: the part is listed.')).toHaveCount(1);
+  await page.getByLabel('Ask a compliance question').fill('And for Taiwan?');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByText('Test answer: the part is listed.')).toHaveCount(2);
+});

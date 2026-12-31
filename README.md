@@ -36,7 +36,9 @@
 
 ## 1. Project Overview
 
-Glosilex is a production-grade, full-stack AI compliance platform that helps semiconductor and dual-use technology exporters navigate two of the world's most complex export control regimes simultaneously: **India's SCOMET (Special Chemicals, Organisms, Materials, Equipment and Technologies)** and the **US Export Administration Regulations (EAR / BIS)**. It does this through four purpose-built AI modules, each backed by a proprietary vector database of regulatory documents and powered by Google Gemini 2.5 Flash. Classification, Contract, and Ask modules use Hypothetical Document Embedding (HyDE) retrieval; the ICP Gap Analyzer uses direct Gemini-grounded analysis without HyDE (see Section 12 for the full reasoning).
+Glosilex is an AI tool, still being built, that helps semiconductor and dual-use technology exporters read two export control systems side by side: **India's SCOMET** (Special Chemicals, Organisms, Materials, Equipment and Technologies) and the **US Export Administration Regulations** (EAR, run by the Bureau of Industry and Security). It has four tools. Each one first searches a library of published rule text, then asks an AI model to answer from what it found and to cite it.
+
+It gives information, not legal advice. It has no users and no user accounts yet, and its accuracy has not been measured (that is stage G2 in [docs/REBUILD_PLAN.md](docs/REBUILD_PLAN.md)).
 
 The product is designed for:
 - Exporters dealing in dual-use goods and advanced electronics
@@ -44,9 +46,9 @@ The product is designed for:
 - Semiconductor manufacturers, fabs, design houses, RF/microwave companies, and component exporters
 - Cross-border commercial teams reviewing contracts, licensing risk, and export obligations
 
-The application provides four specialized AI compliance workflows — **Classification**, **ICP Gap Analyzer**, **Contract Intelligence**, and **Ask Compliance** — plus a report-generation layer for audit-ready outputs.
+The application provides four specialized AI compliance workflows — **Classification**, **ICP Gap Analyzer**, **Contract Intelligence**, and **Ask Compliance** — plus a report page.
 
-**Current status:** Pre-launch / active development. The codebase is production-oriented and deployment-ready, but several roadmap items such as user authentication and Phase 2 document generation remain open.
+**Current status (31 December 2026):** being rebuilt. The AI calls have moved from the browser to server functions and are tested with stand-in services. They have not yet been run against the real AI service and database, and the live site still runs the older version.
 
 **GitHub:** [https://github.com/shravanpramode/Glosilex](https://github.com/shravanpramode/Glosilex)
 
@@ -62,10 +64,10 @@ The application provides four specialized AI compliance workflows — **Classifi
 
 AI-assisted dual-jurisdiction export classification for semiconductor and dual-use technology products.
 
-- Extracts product specifications from natural language input or uploaded documents (PDF, DOCX, TXT)
+- Extracts product specifications from typed text or an uploaded PDF
 - Maps against **SCOMET Category-wise control lists** (India DGFT) and **EAR ECCN codes** (US BIS)
 - Generates a structured finding with risk rating (HIGH / MEDIUM / LOW), cross-jurisdiction notes, and a step-by-step action plan
-- HyDE-powered retrieval: generates a hypothetical SCOMET clause + hypothetical EAR clause before searching the vector DB, producing significantly more accurate regulatory chunk retrieval
+- HyDE-powered retrieval: generates a hypothetical SCOMET clause + hypothetical EAR clause before searching the vector DB, with the aim of finding better matches (the gain has not been measured)
 - Results stored in `classification_results` table for audit trail
 - Designed for semiconductor export classifications where both India and US frameworks can overlap
 
@@ -79,7 +81,7 @@ Evaluates or builds an Internal Compliance Program (ICP) against 14 standard exp
 - Outputs overall compliance score plus separate SCOMET and EAR sub-scores
 - Dual Jurisdiction Alert banner when gaps exist in both frameworks simultaneously
 - Recommended Documentation Flow (Phase 2 preview): document-by-document guidance for building a compliant ICP
-- HyDE is used in Steps 2 and 3 of the ICP chain for vector retrieval (SCOMET and EAR regulatory context respectively), but **not** for the gap-analysis judgment itself — that is handled by direct Gemini reasoning over the extracted ICP structure and retrieved context (see Key Technical Design Decisions §10 for the full reasoning)
+- The rule searches in Steps 2 and 3 use fixed, written search phrases, not HyDE
 - **Cross-Jurisdiction Analysis** — rendered when both SCOMET and EAR are in scope; contains three analytical sub-sections: (A) Remediation Efficiency Map — a priority-ordered table mapping each gap to which jurisdiction it fixes and the estimated remediation effort; (B) FDPR / Dual-Trigger Explanation — a contextual panel explaining why EAR jurisdiction is triggered via the Foreign Direct Product Rule even for India-origin products using US-origin EDA tools, with a count of how many open gaps a SCOMET fix simultaneously closes under EAR; (C) Score Gap Tracker — live dual progress bars with an 80% pass-line marker for SCOMET and EAR sub-scores, and a distance-to-pass indicator
 - **Regulatory Basis & Evidence Index** — a two-part reference section rendered after the Documentation Flow: (1) *Regulatory Basis table* — maps every one of the 14 ICP components to its BIS/DGFT standard reference (e.g., BIS EMCP §3 / EAR §774), jurisdiction, and live status chip sourced from the gap analysis; (2) *Document Evidence Index* — quoted verbatim evidence extracted directly from the uploaded ICP document for each component, with full regulatory citation and priority
 - `icpDocGroups.ts` — new file providing the static component group metadata (`ICP_COMPONENT_GROUPS`), criticality configuration (`CRITICALITY_CONFIG` — Foundational / Operational / Governance), the `matchGroupDocs()` helper for linking doc-flow steps to component groups, and the `STATIC_DOC_FLOW` array of all 19 standard compliance documents
@@ -99,13 +101,12 @@ Clause-by-clause export control audit of commercial contracts and NDAs.
 
 ### 4. 💬 Ask Glosilex (`/ask`)
 
-Conversational compliance Q&A grounded in the regulatory document vector database.
+Questions and answers based on the rule library.
 
 - Accepts free-form compliance questions, optionally with an uploaded reference document
 - Auto-detects jurisdiction from question context (SCOMET / EAR / both)
 - Context-aware follow-up: short follow-up questions reuse prior retrieved chunks instead of re-querying
 - Structured output format: Risk Rating → Compliance Assessment → Jurisdiction Breakdown → Action Required → Citations
-- HyDE is especially impactful here due to open-ended query variety
 - Sessions stored in `compliance_sessions` table
 
 ### 5. 📑 Report Generator (`/report`)
@@ -113,7 +114,7 @@ Conversational compliance Q&A grounded in the regulatory document vector databas
 Shareable, downloadable compliance reports generated from any module result.
 
 - Auto-synthesizes module output into a structured compliance report
-- PDF export via jsPDF + html2canvas
+- Save as PDF through the browser's print window
 - Shareable via unique token stored in `reports` table
 - Normalizes outputs from all modules into a consistent compliance-report view
 
@@ -124,49 +125,30 @@ Shareable, downloadable compliance reports generated from any module result.
 ### High-Level Diagram
 
 ```text
-┌─────────────────────────────────────────────────────────────────┐
-│                        FRONTEND (React + Vite)                  │
-│  Landing → Classify → ICP → Contracts → Ask → Report           │
-└────────────────────┬────────────────────────────────────────────┘
-                     │ HTTPS
-┌────────────────────▼────────────────────────────────────────────┐
-│                   AI SERVICES LAYER                             │
-│                                                                 │
-│  ┌──────────────────────────────────────────────────────────┐   │
-│  │  src/lib/  (orchestration layer)                         │   │
-│  │  classificationService.ts  │  icpService.ts              │   │
-│  │  contractService.ts        │  gemini.ts (callGemini)     │   │
-│  │  hyde.ts (HyDE engine)     │  prompts.ts                 │   │
-│  └────────────────────────────┬─────────────────────────────┘   │
-│                               │                                  │
-│  ┌────────────────────────────▼─────────────────────────────┐   │
-│  │  src/services/  (API clients)                            │   │
-│  │  gemini.ts (getGemini singleton)                         │   │
-│  │  embeddings.ts (gemini-embedding-001 @ 768 dims)         │   │
-│  │  retrieval.ts  (hybrid_search RPC caller)                │   │
-│  │  supabase.ts   (getSupabase singleton)                   │   │
-│  └────────────────────────────┬─────────────────────────────┘   │
-└────────────────────────────────┼────────────────────────────────┘
-                                 │
-          ┌──────────────────────┼──────────────────────┐
-          │                      │                       │
-┌─────────▼──────┐  ┌────────────▼──────────┐  ┌───────▼────────┐
-│  Google Gemini │  │  Supabase (pgvector)  │  │ Google Gemini  │
-│  2.5 Flash     │  │  hybrid_search RPC    │  │ Embedding-001  │
-│  (generation)  │  │  vector(768) columns  │  │ (768 dims)     │
-└────────────────┘  └───────────────────────┘  └────────────────┘
+Browser (React + Vite)          pages, file reading, saving results
+      │  POST /api/ask, /api/classify, /api/contracts, /api/icp, /api/report
+      ▼
+Server functions on Vercel      api/*.ts  →  server/handler.ts
+      │                         checks input, size, origin and request limits,
+      │                         then runs the tool in server/tools/
+      ├──► Gemini               gemini-embedding-001 (768 numbers) for search
+      ├──► Gemini or Claude     writes the answer; set by ANSWER_MODEL
+      └──► Supabase             hybrid_search over regulatory_chunks
 ```
 
-### HyDE Retrieval Flow (all modules)
+Progress comes back while the work runs, one JSON line at a time. Secret keys
+exist only on the server; the build stops if one ends up in a page file.
+
+### HyDE Retrieval Flow (Ask, Classification and Contracts)
 
 ```text
 User Input
     │
     ▼
-buildXxxQuery()        ← adds regulatory jargon/keywords
+query text             ← adds regulatory jargon/keywords
     │
     ▼
-generateHypotheticalDoc()  ← Gemini writes a fake regulatory clause
+hypotheticalRule()     ← the answer model writes a made-up regulatory clause
     │                         in formal SCOMET/EAR document language
     ▼
 embedText()            ← gemini-embedding-001, 768 dims
@@ -178,29 +160,26 @@ hybrid_search()        ← 70% semantic (pgvector cosine) +
 Top-K real regulatory chunks → passed to Gemini for final answer
 ```
 
-### Client → Gemini → Supabase Request Flow
+### What Happens to a Request
 
-1. The React page collects user input, uploaded text, and jurisdiction scope.
-2. A module service in `src/lib/` orchestrates a multi-step chain.
-3. For retrieval-backed steps, the service builds a domain-specific regulatory query.
-4. `src/lib/hyde.ts` generates a **hypothetical regulatory excerpt** for the query.
-5. `src/services/embeddings.ts` embeds that HyDE text using `gemini-embedding-001` with `outputDimensionality: 768`.
-6. `src/services/retrieval.ts` calls the Supabase RPC `hybrid_search`.
-7. Supabase searches `regulatory_chunks` using both pgvector similarity and PostgreSQL full-text search.
-8. The retrieved chunks are formatted as context and passed into Gemini 2.5 Flash.
-9. The final grounded result is shown in the UI and, where applicable, saved to Supabase result tables.
+1. The page collects the question, any uploaded text and the chosen rule sets, and sends them to one server function.
+2. `server/handler.ts` refuses requests that are too large, incomplete, from another site, or over the request limit.
+3. The tool in `server/tools/` runs its steps. For search steps it turns text into 768 numbers with `gemini-embedding-001` and calls `hybrid_search`.
+4. If the search fails or finds nothing, the run stops. No answer is written without rules behind it.
+5. The found rules go to the answer model with the instructions in `server/prompts.ts`.
+6. The page shows the result and saves it to Supabase under the visitor's random ID.
 
 ### How `regulatory_chunks` Powers RAG
 
 `regulatory_chunks` is the central retrieval corpus for Glosilex. Each row stores:
 - the source document name
-- jurisdiction (`SCOMET_INDIA` or `EAR_US`)
+- jurisdiction (`SCOMET_INDIA`, `EAR_US` or `ITAR_US`)
 - clause/category metadata
 - the text chunk itself
 - a 768-dimensional embedding
 - metadata such as page number or source URL
 
-This table is populated offline using `ingest.js`. At runtime, the app **never writes to this table from the browser**. It only retrieves the most relevant chunks and uses them to ground Gemini responses.
+This table is filled by the ingestion worker (section 18). The app only reads it.
 
 ### How the Chaining Prompt System Works
 
@@ -210,7 +189,7 @@ Glosilex avoids a single monolithic prompt. Each major workflow is decomposed in
 - **Contract**: parse clauses → retrieve export-control obligations → audit clauses → draft improved clauses → summarize risk
 - **Ask**: detect follow-up or fresh query → retrieve relevant chunks → answer using grounded context
 
-This chain design improves determinism, makes intermediate results reusable, and allows each stage to use a prompt specialized for that exact subtask.
+This makes middle results reusable (a stopped run can resume) and allows each stage to use a prompt specialized for that exact subtask.
 
 ---
 
@@ -225,8 +204,8 @@ This chain design improves determinism, makes intermediate results reusable, and
 | Styling engine | Tailwind CSS v4 | ^4.1.14 |
 | Tailwind Vite plugin | `@tailwindcss/vite` | ^4.1.14 |
 | Routing | `react-router-dom` | ^7.13.1 |
-| AI SDK | `@google/genai` | ^1.29.0 |
-| Primary generation model | Gemini 2.5 Flash | configured in `src/lib/gemini.ts` |
+| AI SDKs (server only) | `@google/genai`, `@anthropic-ai/sdk` | ^1.29.0, 1.25.0 |
+| Answer model | Setting `ANSWER_MODEL`, default `gemini-3.5-flash-lite` | `server/config.ts` |
 | Embedding model | `gemini-embedding-001` | 768 dimensions |
 | Backend / BaaS | Supabase | via `@supabase/supabase-js` ^2.99.0 |
 | Database | PostgreSQL | managed by Supabase |
@@ -234,17 +213,16 @@ This chain design improves determinism, makes intermediate results reusable, and
 | Hybrid retrieval | PostgreSQL RPC (`hybrid_search`) | semantic + FTS + RRF fusion |
 | Markdown rendering | `react-markdown` | ^10.1.0 |
 | Markdown tables / GFM | `remark-gfm` | ^4.0.1 |
-| PDF export | `jspdf` | ^4.2.0 |
-| DOM-to-canvas capture | `html2canvas` | ^1.4.1 |
+| PDF export | the browser's print window | — |
+| Tests | `vitest`, `@playwright/test` | see section 9 |
 | Client PDF parsing | `pdfjs-dist` | ^5.5.207 |
-| Alternate PDF utilities | `pdf-parse` | ^2.4.5 |
 | DOCX parsing | `mammoth` | ^1.8.0 |
 | Icons | `lucide-react` | ^0.546.0 |
 | Animation / motion | `motion` | ^12.23.24 |
 | Local Node utilities | `dotenv` | ^17.2.3 |
 | Ingestion PDF parser | `pdf2json` (used by `ingest.js`) | imported directly in script |
-| Optional server deps | `express`, `better-sqlite3` | present in `package.json`, not central to current client app |
-| Deployment target | Vercel | configured via `vercel.json` |
+| Unused, to be removed | `express`, `better-sqlite3`, `pdf-parse`, `html2canvas`, `jspdf` | in `package.json` only |
+| Hosting | Vercel (static pages + functions) | configured via `vercel.json` |
 | Fonts loaded in `index.html` | Space Grotesk, Inter, JetBrains Mono | via Google Fonts |
 
 ---
@@ -296,6 +274,13 @@ Glosilex/
 │   └── reclaim-space.sql         # VACUUM FULL after a large refresh
 ├── .github/workflows/
 │   └── corpus-sentinel.yml       # Cloud worker: dispatch, manual, daily cron
+├── api/                          # One small file per server function (Vercel)
+├── server/                       # What the functions run: checks, search, AI calls, tools
+├── shared/                       # Data shapes used by both the pages and the server
+├── tests/                        # Server tests, browser click tests, fault trials
+├── scripts/                      # Key search in built files, one-question live check
+├── playwright.config.ts          # Click-test setup
+├── vitest.config.ts              # Server-test setup
 ├── test_env.js                   # Environment variable diagnostic tool
 ├── tsconfig.json                 # TypeScript config (ESNext, bundler resolution)
 ├── vercel.json                   # SPA rewrite rules for Vercel
@@ -307,14 +292,14 @@ Glosilex/
 
 ```text
 src/
-├── App.tsx                       # Router + CredentialsModal gate
+├── App.tsx                       # Router
 ├── index.css                     # Glosilex design tokens + Tailwind base
 ├── main.tsx                      # React entry point
 ├── vite-env.d.ts                 # Vite env type declarations
 │
 ├── components/
 │   ├── CitationsAccordion.tsx    # Collapsible regulatory citations display
-│   ├── CredentialsModal.tsx      # Runtime Supabase URL + anon key entry
+│   ├── CredentialsModal.tsx      # No longer used
 │   ├── DualJurisdictionAlert.tsx # Dual-jurisdiction warning banner
 │   ├── Footer.tsx                # Footer with branding
 │   ├── Header.tsx                # Top navigation bar
@@ -323,15 +308,14 @@ src/
 │   ├── ProductSummaryCard.tsx    # Extracted product spec display card
 │   └── RiskBadge.tsx             # HIGH / MEDIUM / LOW risk pill badge
 │
-├── lib/                          # AI orchestration (service logic)
-│   ├── classificationService.ts  # 4-step Classification chain with HyDE
-│   ├── contractService.ts        # Contract audit chain with HyDE
-│   ├── gemini.ts                 # callGemini(), retry logic, getGemini re-export
-│   ├── hyde.ts                   # generateHypotheticalDoc() — HyDE engine
+├── lib/                          # Calls to the server functions, and saving
+│   ├── api.ts                    # callTool(): sends a request, reads progress
+│   ├── classificationService.ts  # Calls /api/classify, saves the result
+│   ├── contractService.ts        # Calls /api/contracts, saves the result
 │   ├── icpDocGroups.ts           # ICP component definitions + doc flow config
-│   ├── icpService.ts             # Multi-step ICP chain with HyDE
-│   ├── prompts.ts                # GLOBAL_SYSTEM_PROMPT + all module prompts
-│   └── reportService.ts          # Report data normalisation
+│   ├── icpService.ts             # Calls /api/icp, saves the result
+│   ├── reportService.ts          # Report layout data; summary from /api/report
+│   └── saveResult.ts             # Saves one result row
 │
 ├── pages/
 │   ├── Ask.tsx                   # Conversational Q&A module UI
@@ -341,12 +325,9 @@ src/
 │   ├── Landing.tsx               # Home page with module cards
 │   └── Report.tsx                # Report generation + PDF export
 │
-├── services/                     # Raw API client layer (no business logic)
-│   ├── embeddings.ts             # embedText() — gemini-embedding-001, 768 dims
-│   ├── gemini.ts                 # getGemini() — single GoogleGenAI instance
-│   ├── reports.ts                # saveReport() Supabase insert
-│   ├── retrieval.ts              # retrieveChunks() — calls hybrid_search RPC
-│   └── supabase.ts               # getSupabase() — Supabase client singleton
+├── services/
+│   ├── reports.ts                # Not used
+│   └── supabase.ts               # Database client and anonymous session
 │
 └── utils/
     ├── chunking.ts               # Text chunking utility
@@ -354,7 +335,7 @@ src/
     ├── contentCleaner.ts         # cleanContent() — strips markdown artifacts
     ├── fileParser.ts             # PDF + DOCX + TXT text extraction (client)
     ├── pdfParser.ts              # pdfjs-dist PDF text extraction
-    ├── session.ts                # hasCredentials(), saveSession(), saveReport()
+    ├── session.ts                # hasDatabase(), saveSession(), saveReport()
     └── sessionPersistence.ts     # Per-module state save/load (localStorage)
 ```
 
@@ -362,14 +343,14 @@ src/
 
 #### Core App Files
 - `src/main.tsx` — React application bootstrap
-- `src/App.tsx` — main router and top-level application shell; wraps all routes with the CredentialsModal gate
+- `src/App.tsx` — main router and page frame
 - `src/index.css` — Glosilex design system, CSS variables, brand palette, typography tokens, layout utilities
 - `src/vite-env.d.ts` — environment typing for Vite
 
 #### Components
 - `src/components/Header.tsx` — top navigation bar
 - `src/components/Footer.tsx` — footer content and branding
-- `src/components/CredentialsModal.tsx` — modal for runtime Supabase URL and anon key entry; stored in `sessionStorage`
+- `src/components/CredentialsModal.tsx` — no longer used; waiting for approval to delete
 - `src/components/LoadingSteps.tsx` — animated step-by-step loading UI used across long AI flows
 - `src/components/RiskBadge.tsx` — standardized HIGH / MEDIUM / LOW risk badges
 - `src/components/JurisdictionBadge.tsx` — SCOMET / EAR display chips
@@ -377,13 +358,20 @@ src/
 - `src/components/ProductSummaryCard.tsx` — normalized product/company summary card reused across module outputs
 - `src/components/CitationsAccordion.tsx` — collapsible citations viewer for grounded answers
 
-#### Lib (Orchestration / AI Logic)
-- `src/lib/gemini.ts` — `callGemini()`, `callWithRetry()`, retry logic, grounded response helpers, and `getGemini` re-export
-- `src/lib/hyde.ts` — `generateHypotheticalDoc()` implementing HyDE retrieval
-- `src/lib/prompts.ts` — `GLOBAL_SYSTEM_PROMPT` and module-specific prompt text/constants
-- `src/lib/classificationService.ts` — multi-step export classification workflow
-- `src/lib/icpService.ts` — multi-step ICP gap analysis workflow
-- `src/lib/contractService.ts` — contract audit and clause-generation workflow
+#### Server
+- `api/*.ts` — one entry file per tool; sets the 300-second limit and calls the handler
+- `server/handler.ts` — input checks, size limit, same-site check, request limit, streamed reply
+- `server/config.ts` — model names, limits and key names, all in one place
+- `server/answerModel.ts` — calls Gemini or Claude; tries again only when the service is busy
+- `server/errors.ts` — turns provider errors into plain messages; an empty balance stops at once
+- `server/embeddings.ts`, `server/search.ts`, `server/hyde.ts` — the rule search
+- `server/prompts.ts` — the instructions given to the AI
+- `server/tools/*.ts` — the steps of each tool
+- `server/vitePlugin.ts` — runs the same functions locally, and stops a build that contains a key
+
+#### Lib
+- `src/lib/api.ts` — sends a request to a server function and reads its progress
+- `src/lib/classificationService.ts`, `icpService.ts`, `contractService.ts` — call the server, then save the result
 - `src/lib/icpDocGroups.ts` — Static metadata for the ICP module: `ICP_COMPONENT_GROUPS` (14 entries with short `component` name, `criticality` tier, `bisRef` standard reference, keyword array for doc-flow matching, and optional `dependencyNote`); `CRITICALITY_CONFIG` (Foundational / Operational / Governance visual badge configuration); `matchGroupDocs()` helper (links `STATIC_DOC_FLOW` documents to component groups via keyword matching); `STATIC_DOC_FLOW` (the 19-document ordered compliance roadmap, each with `stepNumber`, `label`, `type`, and `jurisdictionTags`). This file drives both the Recommended Documentation Flow section and the Regulatory Basis table in the ICP results UI.
 - `src/lib/reportService.ts` — transforms module output into report-ready structures
 
@@ -395,12 +383,9 @@ src/
 - `src/pages/Ask.tsx` — conversational compliance Q&A UI
 - `src/pages/Report.tsx` — rendered report page with export/share capabilities
 
-#### Services (API / DB Client Layer)
-- `src/services/gemini.ts` — singleton Gemini client factory (`getGemini()`)
-- `src/services/embeddings.ts` — query embedding generation using `gemini-embedding-001`
-- `src/services/retrieval.ts` — jurisdiction detection plus `retrieveChunks()` wrapper around Supabase RPC
-- `src/services/supabase.ts` — singleton Supabase client factory
-- `src/services/reports.ts` — report persistence helpers
+#### Services
+- `src/services/supabase.ts` — database client and anonymous session
+- `src/services/reports.ts` — not used
 
 #### Utils
 - `src/utils/fileParser.ts` — front-end text extraction for PDF/DOCX/TXT inputs
@@ -408,7 +393,7 @@ src/
 - `src/utils/citations.ts` — citation extraction/parsing helpers
 - `src/utils/contentCleaner.ts` — response text cleanup for UI rendering
 - `src/utils/chunking.ts` — text chunking utility helpers
-- `src/utils/session.ts` — credentials handling plus `saveSession()` / `saveReport()` wrappers
+- `src/utils/session.ts` — database check plus `saveSession()` / `saveReport()` wrappers
 - `src/utils/sessionPersistence.ts` — persists per-module UI state (inputs + results) to `localStorage` between page refreshes
 
 ---
@@ -587,7 +572,7 @@ CREATE TABLE IF NOT EXISTS conversations (
 
 ### Hybrid Search Function
 
-Run `hybrid_search.sql` in the SQL Editor. This creates the `hybrid_search` PostgreSQL function used by `src/services/retrieval.ts`.
+Run `hybrid_search.sql` in the SQL Editor. This creates the `hybrid_search` PostgreSQL function used by `server/search.ts`.
 
 The function combines:
 - **70% semantic search** — pgvector cosine distance on `embedding vector(768)`
@@ -722,7 +707,7 @@ everything.
 1. `hybrid_search` is now **`SECURITY DEFINER`**. As `SECURITY INVOKER` it
    inherited the caller's permissions, so restricting `regulatory_chunks`
    silently returned zero chunks — with no error, because an RLS denial arrives
-   as an empty result set, not an exception. `retrieveChunks()` now throws when
+   as an empty result set, not an exception. `searchRules()` now throws when
    it retrieves nothing, so that can never be silent again.
 2. The old share-link policy was `USING (share_token IS NOT NULL)`. Every row
    has a token, so it exposed **every** report to any anonymous caller. Replaced
@@ -739,7 +724,7 @@ There are now **two** ingestion paths. Read this before using either.
 Since August 2026 the corpus is maintained by an agent rather than by hand. It
 watches for amendments, decides whether they matter, re-ingests only when they
 do, verifies the result before deleting anything, and records every check. See
-**section 19** for the full design and **`agent/README.md`** for setup.
+**section 18** for the full design and **`agent/README.md`** for setup.
 
 ```bash
 node agent/backfill.mjs --list          # show the watchlist
@@ -862,91 +847,23 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SU
 
 ## 8. Environment Variables
 
-### Full Variable Reference
-
-| Variable | Used in | Purpose | Client-exposed? |
-|---|---|---|---|
-| `VITE_GEMINI_API_KEY` | `src/services/gemini.ts`, credential checks in `src/utils/session.ts`, Vite client bundle | Primary Gemini API key for all browser-side AI calls | Yes (`VITE_`) |
-| `VITE_SUPABASE_URL` | `src/services/supabase.ts`, `src/utils/session.ts`, `ingest.js` fallback | Supabase project URL for browser client or local ingestion convenience | Yes (`VITE_`) |
-| `VITE_SUPABASE_ANON_KEY` | `src/services/supabase.ts`, `src/utils/session.ts`, `ingest.js` fallback | Public anon key for browser access (RLS protected) | Yes (`VITE_`) |
-| `SUPABASE_SERVICE_ROLE_KEY` | `ingest.js` only | Server-side key used only to ingest regulatory chunks bypassing RLS | **No — never client-side** |
-| `GEMINI_API_KEY` | `ingest.js` only | Non-Vite Gemini key for Node-side embedding calls during ingestion | **No — never client-side** |
-| `APP_URL` | `.env.example` | AI Studio runtime-injected app URL | Yes / runtime injected |
-| `SUPABASE_URL` | `src/utils/session.ts`, compatibility paths | Non-Vite fallback naming used in some compatibility paths | Depends on runtime source |
-| `SUPABASE_ANON_KEY` | `src/utils/session.ts`, compatibility paths | Non-Vite fallback naming used in compatibility checks | Depends on runtime source |
-| `DISABLE_HMR` | `vite.config.ts` | Used to disable HMR in AI Studio editing contexts | No |
-
-### Environment by Deployment Target
-
-#### AI Studio (development)
-Set **only** `VITE_GEMINI_API_KEY` in the AI Studio Secrets panel. Supabase credentials are entered by the user at runtime via the Credentials modal.
-
-#### Local Development (`.env.local`)
-```env
-# Required
-VITE_GEMINI_API_KEY="your-real-gemini-key"
-
-# Optional — skip CredentialsModal if set
-VITE_SUPABASE_URL="https://kflsdxdhupcfetdenxjb.supabase.co"
-VITE_SUPABASE_ANON_KEY="eyJh..."
-
-# Optional compatibility aliases
-# SUPABASE_URL="https://kflsdxdhupcfetdenxjb.supabase.co"
-# SUPABASE_ANON_KEY="eyJh..."
-```
-
-#### Vercel Production
-
-| Variable | Required in Vercel? | Notes |
+| Name | Needed for | Secret? |
 |---|---|---|
-| `VITE_GEMINI_API_KEY` | ✅ Yes | Required for client-side Gemini calls |
-| `VITE_SUPABASE_URL` | Optional | Can be set to skip runtime modal entry |
-| `VITE_SUPABASE_ANON_KEY` | Optional | Can be set to skip runtime modal entry |
-| `SUPABASE_SERVICE_ROLE_KEY` | ❌ No | Do **not** set for browser deployment — admin only |
-| `GEMINI_API_KEY` | ❌ No | Only needed for local `ingest.js` |
+| `GEMINI_API_KEY` | Rule search, and answers from Gemini | **Yes.** Server only |
+| `ANTHROPIC_API_KEY` | Answers from Claude (optional) | **Yes.** Server only |
+| `ANSWER_MODEL` | Which model writes answers (optional) | No |
+| `VITE_SUPABASE_URL` | Database address | No |
+| `VITE_SUPABASE_ANON_KEY` | Public database key; row rules protect the data | No |
+| `SUPABASE_SERVICE_ROLE_KEY` | Ingestion scripts only. Skips every row rule | **Yes.** Never on Vercel |
 
-#### `ingest.js` Only (local admin)
-```env
-VITE_SUPABASE_URL="https://kflsdxdhupcfetdenxjb.supabase.co"
-SUPABASE_SERVICE_ROLE_KEY="eyJh..."   # bypasses RLS — admin only
-GEMINI_API_KEY="AIzaSy..."            # non-Vite key for Node.js
-```
+[.env.example](.env.example) lists the same names. Copy it to `.env` for local work.
+On Vercel, add the first five under **Settings → Environment Variables**.
 
-### `.env.example` (full reference — no real keys)
-
-```env
-# ─── Glosilex Environment Variables ────────────────────────────────────────────
-# .env.example is documentation only — never store real keys in Git.
-
-# Required for browser-side Gemini calls
-VITE_GEMINI_API_KEY="your-gemini-api-key-here"
-
-# AI Studio may inject this automatically at runtime
-APP_URL="MY_APP_URL"
-
-# Optional for local browser development (skips CredentialsModal if set)
-# VITE_SUPABASE_URL="https://your-project.supabase.co"
-# VITE_SUPABASE_ANON_KEY="eyJh..."
-
-# Optional compatibility aliases if you intentionally use non-Vite names locally
-# SUPABASE_URL="https://your-project.supabase.co"
-# SUPABASE_ANON_KEY="eyJh..."
-
-# For ingest.js only — never expose client-side, never put in Vercel browser env
-# SUPABASE_SERVICE_ROLE_KEY="eyJh..."
-# GEMINI_API_KEY="your-gemini-api-key-here"
-
-# Optional dev flag used by vite.config.ts
-# DISABLE_HMR="true"
-```
-
-### Environment Handling Notes
-
-- `VITE_` variables are bundled into the client and are visible in browser-delivered code
-- The Supabase anon key is acceptable for client use because Row Level Security controls what the browser can read/write
-- The service role key **bypasses RLS entirely** and must never be shipped to the browser or configured as a Vercel client variable
-- If `VITE_GEMINI_API_KEY` is missing, the app will not be able to call Gemini
-- If Supabase URL/anon key are absent from env vars, the **CredentialsModal** prompts for them at runtime
+- Anything starting with `VITE_` is copied into the page code and can be read by
+  anyone. Never put that prefix on a secret. `VITE_GEMINI_API_KEY` is no longer
+  used and should be removed from Vercel.
+- The Gemini key must not be limited by website address: servers send none, so
+  Google would refuse it. Limit it to the Generative Language API instead.
 
 ---
 
@@ -954,7 +871,7 @@ APP_URL="MY_APP_URL"
 
 ### Prerequisites
 
-1. **Node.js 18+** (recommended: current LTS)
+1. **Node.js 22 or later**
 2. **npm** as the package manager
 3. A **Google AI Studio Gemini API key** from [aistudio.google.com](https://aistudio.google.com)
 4. A **Supabase project** with all 8 tables, RLS policies, pgvector, and `hybrid_search` RPC deployed
@@ -969,9 +886,8 @@ cd Glosilex
 # 2. Install dependencies
 npm install
 
-# 3. Create local environment file
-cp .env.example .env.local
-# Edit .env.local — add VITE_GEMINI_API_KEY at minimum
+# 3. Create your settings file, then fill in the values
+cp .env.example .env
 
 # 4. Start development server
 npm run dev
@@ -983,25 +899,18 @@ npm run dev
 | Script | Command | Description |
 |---|---|---|
 | Dev server | `npm run dev` | Starts Vite on port 3000 with HMR |
-| Production build | `npm run build` | Compiles TypeScript + bundles to `dist/` |
-| Preview build | `npm run preview` | Serves `dist/` locally for production testing |
-| Type check | `npm run lint` | Runs `tsc --noEmit` — zero TypeScript errors required |
+| Build | `npm run build` | Bundles the pages to `dist/`; stops if a key is inside |
+| Preview build | `npm run preview` | Serves `dist/` with the server functions |
+| Type check | `npm run lint` | Runs `tsc --noEmit` |
+| Server tests | `npm test` | No key or credit needed; uses stand-in services |
+| Click tests | `npm run test:clicks` | Builds, searches the files for keys, then clicks through every tool in Edge |
+| Fault trials | `npm run test:faults` | Breaks the server code in 19 ways and checks a test notices each |
+| Live check | `npm run check:live` | Asks one real question on a running copy. Uses a little AI credit |
 | Clean | `npm run clean` | Removes `dist/` folder |
-
-### Credentials Modal (legacy)
-
-> **No longer required.** The app now establishes its own anonymous Supabase
-> session on boot, and the Vercel deployment supplies `VITE_SUPABASE_URL` and
-> `VITE_SUPABASE_ANON_KEY` at build time, so this modal does not appear in
-> production. It remains in the codebase as a local-development fallback and is
-> a candidate for removal.
-
-On first load, the app checks for `VITE_GEMINI_API_KEY` in the environment. If Supabase credentials are not set as environment variables, a **Credentials Modal** appears prompting for the Supabase Project URL and Anon Key. These are stored in `sessionStorage` (not localStorage) for the duration of the browser session.
 
 ### Known Gotchas
 
-- If `VITE_GEMINI_API_KEY` is missing, the app will not be able to call Gemini
-- If Supabase URL / anon key are not present as env vars, the **CredentialsModal** will prompt for them at runtime
+- If a key is missing, the tools say the site is not set up; nothing asks a visitor for keys
 - `npm run lint` runs **TypeScript type-checking** (`tsc --noEmit`), not ESLint
 - If you change the embedding model or vector dimension, all previously ingested regulatory chunks become incompatible and must be re-ingested
 - `ingest.js` is a local/admin script, not part of the browser app runtime
@@ -1034,16 +943,13 @@ On first load, the app checks for `VITE_GEMINI_API_KEY` in the environment. If S
 ```json
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
 ```
 
+`api/` is left out so requests to the server functions are not answered with the page.
 Without this rewrite, routes can 404 on browser refresh.
-
-### Runtime Supabase Credentials
-
-Users enter their Supabase Project URL and Anon Key via the Credentials Modal at runtime. These never need to be hardcoded into Vercel environment variables — Vercel only strictly requires `VITE_GEMINI_API_KEY`.
 
 ---
 
@@ -1053,11 +959,11 @@ Users enter their Supabase Project URL and Anon Key via the Credentials Modal at
 
 **Problem:** User queries ("Can I export FPGAs to China?") live in a different semantic space from regulatory text ("3A001.a.7 — Field programmable logic devices..."), causing poor cosine similarity scores and missed chunks.
 
-**Solution:** Before embedding a query, `generateHypotheticalDoc()` in `src/lib/hyde.ts` asks Gemini to write a realistic 3–4 sentence excerpt from an actual regulatory guideline on the topic. This hypothetical document, written in formal regulatory language, lives in the same vector space as the real chunks in Supabase — producing significantly higher similarity scores and more accurate retrieval.
+**Solution:** Before embedding a query, `hypotheticalRule()` in `server/hyde.ts` asks the answer model to write a realistic 3–4 sentence excerpt from an actual regulatory guideline on the topic. This hypothetical document, written in formal regulatory language, should sit closer to the real rule text. The gain has not been measured; G2 will compare search with and without it.
 
-**Fallback:** If the HyDE LLM call fails, the function returns the original query string — the system degrades gracefully to direct embedding.
+**Fallback:** If this step fails for a passing reason, the original question is searched instead. An empty balance or a refused key stops the run.
 
-**Usage:** Applied in Classification (2 HyDE calls — SCOMET + EAR), Contract (2 HyDE calls — SCOMET + EAR), and Ask (1 HyDE call). The ICP module uses HyDE for regulatory chunk retrieval in Steps 2 and 3, but does not use HyDE for the gap-analysis judgment pass — see Key Technical Design Decisions §10 for the full reasoning.
+**Usage:** Classification (one each for SCOMET and EAR), Contracts (one each) and Ask (one). The ICP tool does not use it: its two searches use fixed, written phrases.
 
 ### 2. Hybrid Search with Reciprocal Rank Fusion
 
@@ -1072,30 +978,25 @@ This ensures both conceptually similar chunks (semantic) and exact clause-ID mat
 
 `gemini-embedding-001` at `outputDimensionality: 768` is used uniformly:
 - `ingest.js` — embeds all regulatory documents into Supabase at ingestion time
-- `src/services/embeddings.ts` — embeds queries at runtime for all retrieval calls
+- `server/embeddings.ts` — embeds queries at runtime for all retrieval calls
 
 Both must always match. Any change to the embedding model or dimensions requires re-ingesting all regulatory documents.
 
-### 4. Consolidated Gemini Client
+### 4. Server Functions Instead of Browser Calls
 
-`getGemini()` is defined once in `src/services/gemini.ts` and re-exported from `src/lib/gemini.ts`. This ensures a single `GoogleGenAI` instance configuration point — change `VITE_GEMINI_API_KEY` once in env, updates everywhere.
+The browser used to call Gemini directly, so the key was in the page code. The calls now run in Vercel functions beside the same Vite app. Moving to Next.js was turned down for now: the pages are due to be replaced in G3 and G4, and the functions use the standard web `Request` and `Response`, so they should move across with little change. A general "forward this prompt" function was also turned down, because strangers could use it as free AI; each function runs one tool with its own instructions.
 
-### 5. Single Model Constant
+### 5. The Answer Model Is a Setting
 
-```typescript
-// src/lib/gemini.ts — change this one line to switch generation models globally
-const GEMINI_MODEL = 'gemini-2.5-flash';
-```
+`ANSWER_MODEL` picks the model, Gemini or Claude. The default is a fixed name, not an alias such as "latest", so results do not change without a decision. The search model does not change with it.
 
-All generation calls (`callGemini`, `callWithRetry`) reference this constant. Switching models requires changing exactly one line.
+### 6. Trying Again Only When It Can Help
 
-### 6. Retry with Exponential Backoff
-
-`callWithRetry()` in `src/lib/gemini.ts` retries on `503 UNAVAILABLE` and `429 RESOURCE_EXHAUSTED` with exponential backoff: instant → 3s → 9s → 27s → throw. This handles Gemini rate limiting transparently.
+A busy service is tried up to 4 times, waiting about 2, 6 and 18 seconds. An empty balance, a refused key or a timeout stops at once with a clear message. The earlier code treated an empty balance as "busy" and tried six times.
 
 ### 7. Multi-Step Chaining Instead of a Single Prompt
 
-Multi-step chaining is a core architectural choice visible across `classificationService.ts`, `icpService.ts`, and `contractService.ts`. Benefits of the current design:
+The tools in `server/tools/` work in several steps. Benefits of the current design:
 - Each step has a narrower objective
 - Retrieval happens only where needed
 - Intermediate outputs can be audited or reused
@@ -1117,35 +1018,17 @@ The app uses a branded Glosilex visual system defined primarily in `src/index.cs
 - Modern dashboard-like surfaces, cards, badges, and jurisdiction-aware UI accents
 - Module UIs aligned toward a consistent branded compliance platform
 
-### 10. Why HyDE Is Not Applied to ICP Gap Analysis Judgment
+### 10. No HyDE in the ICP Tool
 
-**Problem stated incorrectly in earlier versions:** The ICP module was described as using "HyDE for SCOMET and EAR ICP retrieval" as if HyDE drove the gap analysis itself. This needed clarification.
-
-**What HyDE actually does in ICP:** HyDE *is* used in Steps 2 and 3 for the retrieval pass — generating a hypothetical regulatory excerpt before embedding and calling `hybrid_search`. This is standard RAG retrieval augmentation, identical to other modules.
-
-**Why HyDE is not applicable to the gap-analysis judgment pass (Steps 4–6):**
-
-The gap analysis is fundamentally different in nature from the retrieval problem HyDE solves:
-
-1. **HyDE solves a semantic space mismatch problem** — user queries live in conversational language; regulatory text lives in formal clause language. HyDE bridges this gap by asking Gemini to write a fake regulatory excerpt, putting the search query into the same vector space as the real chunks. This is the retrieval problem.
-
-2. **Gap analysis is a *judgment* problem, not a retrieval problem.** By the time we reach Step 4, we already have: the extracted ICP structure (Step 1), the SCOMET component mapping with status/citations (Step 2), and the EAR component mapping with status/citations (Step 3). There is no additional retrieval to do. The question being answered is: "Given what the ICP says and what the regulation requires, what is missing?" — this is a deterministic comparison and classification task, not a document search.
-
-3. **Generating a hypothetical gap-analysis document to embed and search for would be circular.** If you HyDE-generate "what a good gap analysis looks like" and search the `regulatory_chunks` corpus with it, you retrieve more regulatory text — but you *already have* the regulatory context from Steps 2 and 3. The additional retrieval would return the same chunks (or overlapping chunks) without adding new information to the judgment.
-
-4. **Step 4 is a `buildGapListFromMappings()` deterministic function**, not an LLM call with context retrieval. The worst-case status merge, jurisdiction assignment, and priority classification are all rule-based logic, not probabilistic generation. Applying HyDE here would mean using an LLM to generate something for a function that doesn't call an LLM at all.
-
-5. **SOP generation (Step 5) and documentation flow (Step 6) are instruction-following tasks** on already-structured data. The inputs are JSON arrays of gap objects. Generating a hypothetical SOP document to embed and retrieve against would add latency and API cost without improving the output — Gemini already has the gap context directly.
-
-**Bottom line:** HyDE is a retrieval-time technique. The ICP module uses it exactly where retrieval happens (Steps 2 and 3). It is correctly absent from Steps 4–6 because those steps do not perform retrieval.
+Earlier versions of this file said the ICP tool used HyDE. The code does not: it searches with two fixed phrases that name the parts of a compliance program. HyDE helps when a visitor's wording differs from the law's wording, and here the wording is already ours. Merging the SCOMET and EAR findings into one gap list is ordinary code, not an AI call.
 
 ---
 
 ## 12. Module Deep-Dive
 
-### Classification Service (`src/lib/classificationService.ts`)
+### Classification (`server/tools/classify.ts`)
 
-**Key Inputs:** Product description text, optional uploaded PDF/DOCX/TXT, jurisdiction scope
+**Key Inputs:** Product description text, optional uploaded PDF, jurisdiction scope
 
 **Key Outputs:** Extracted specs object, SCOMET finding, EAR finding, cross-jurisdiction note, action plan, overall risk rating (HIGH/MEDIUM/LOW)
 
@@ -1159,7 +1042,7 @@ The gap analysis is fundamentally different in nature from the retrieval problem
 
 ---
 
-### ICP Service (`src/lib/icpService.ts`)
+### ICP (`server/tools/icp.ts`)
 
 **Key Inputs:** Company name, existing ICP document text or uploaded file, jurisdiction selection (`SCOMET_INDIA`, `EAR_US`, or both)
 
@@ -1167,19 +1050,17 @@ The gap analysis is fundamentally different in nature from the retrieval problem
 
 **Chain steps:**
 1. **Step 1:** Extract ICP structure from the uploaded document (or note "building from scratch") — pure LLM extraction, no retrieval
-2. **Step 2:** HyDE → `embedText()` → `hybrid_search(['SCOMET_INDIA'], match_count: 7)` → Gemini maps ICP structure against SCOMET requirements; returns `components[]` JSON with status, gapDescription, citation, evidence per component
-3. **Step 3:** HyDE → `embedText()` → `hybrid_search(['EAR_US'], match_count: 7)` → Gemini maps ICP structure against EAR requirements; same output shape as Step 2
+2. **Step 2:** fixed phrase → `embedText()` → `hybrid_search(['SCOMET_INDIA'], match_count: 7)` → Gemini maps ICP structure against SCOMET requirements; returns `components[]` JSON with status, gapDescription, citation, evidence per component
+3. **Step 3:** fixed phrase → `embedText()` → `hybrid_search(['EAR_US'], match_count: 7)` → Gemini maps ICP structure against EAR requirements; same output shape as Step 2
 4. **Step 4:** `buildGapListFromMappings()` — deterministic merge of Step 2 and Step 3 outputs; worst-case status selected per component; P1/P2/P3 priority assigned based on component criticality; jurisdiction (`SCOMET` / `EAR` / `Both`) derived from which frameworks have the gap; safety-net ensures all 14 canonical component names are always present
 5. **Step 5:** SOP text generation — Gemini adds ready-to-use SOP language to each gap item; if Step 5 returns fewer than 14 items, Step 4 output is preserved without SOP text
 6. **Step 6:** Documentation flow (`STATIC_DOC_FLOW`) — builds the 19-document ordered compliance roadmap; `ICP_COMPONENT_GROUPS` from `icpDocGroups.ts` links each document back to its ICP component group
-
-**Inter-step delay:** A deliberate `pause(1500ms)` is inserted between every step. This was added because Steps 4 → 5 → 6 are three consecutive Gemini calls with only microsecond-level JSON parsing in between — firing them without delay stacks on an already-loaded API and triggers `503 UNAVAILABLE` errors. The 1.5s pause gives Gemini's server-side rate management time to breathe between calls.
 
 **Supabase:** Reads `regulatory_chunks` via `hybrid_search`; writes `icp_results`
 
 ---
 
-### Contract Service (`src/lib/contractService.ts`)
+### Contracts (`server/tools/contracts.ts`)
 
 **Key Inputs:** Uploaded contract document, review scope (end-use restrictions, re-export controls, screening, deemed exports), jurisdiction selection
 
@@ -1187,7 +1068,7 @@ The gap analysis is fundamentally different in nature from the retrieval problem
 
 **Chain steps:**
 1. **Step 1:** Parse contract clauses from uploaded document
-2. **Step 2:** HyDE → `hybrid_search(['SCOMET_INDIA', 'EAR_US'])` → retrieve relevant regulatory context
+2. **Step 2:** HyDE → one `hybrid_search` per chosen rule set → retrieve relevant regulatory context
 3. **Step 3:** Clause-by-clause audit against SCOMET + EAR requirements
 4. **Step 4:** Generate compliant replacement clause language for each flagged clause
 5. **Step 5:** Overall risk score + confidence assessment
@@ -1196,16 +1077,16 @@ The gap analysis is fundamentally different in nature from the retrieval problem
 
 ---
 
-### Ask Module (`src/pages/Ask.tsx`)
+### Ask (`server/tools/ask.ts`)
 
 **Key Inputs:** User query, optional uploaded supporting document, optional hidden prior-context from another module
 
 **Key Outputs:** Final answer text, risk rating, citations, dual-jurisdiction flag, saved compliance session
 
 **Stateful conversational loop:**
-- Short follow-up detection: if the new question is semantically a follow-up and jurisdictions haven't changed, reuses previous retrieved chunks — avoiding a redundant retrieval call
+- A follow-up under 8 words with the same rule sets reuses the rules already found. The page sends only their ids; the server reads the text again from the database
 - HyDE applied to all fresh (non-follow-up) queries
-- `buildAskQuery()` enriches the user's query with regulatory terminology before HyDE generation
+- `withOfficialTerms()` adds regulatory terms to the question before HyDE
 
 **Supabase:** Reads `regulatory_chunks` via `hybrid_search`; writes `compliance_sessions`; can create linked report artifacts in `compliance_reports`
 
@@ -1242,41 +1123,21 @@ The current model:
 - Share links resolve through `get_report_by_token()` rather than a policy that
   exposed every report to any caller.
 
-### API Key Exposure
+### Where the Keys Are
 
-**`VITE_GEMINI_API_KEY` is visible in the browser bundle.** This is inherent to
-calling Gemini directly from the client — it is not a mistake in the code, and
-rotating the key does not fix it, because the replacement is published on the
-next deploy.
+The Gemini and Claude keys are read only by the server functions. The build fails if a key, or anything shaped like one, is in a page file, and `npm run check:bundle` searches the finished files again.
 
-**Current mitigation (in place):** the browser key is restricted in Google Cloud
-to the HTTP referrer `glosilex.vercel.app/*`, so a copy lifted from the bundle
-will not work from anywhere else.
+Until this version is deployed, the live site still has the older browser key in its page code. After deploying, remove `VITE_GEMINI_API_KEY` from Vercel and delete that key in Google AI Studio.
 
-> **This requires TWO keys, and getting that wrong takes the agent down.**
->
-> A referrer restriction only makes sense for a key that runs in a browser.
-> Every server-side caller — n8n, GitHub Actions, `agent/backfill.mjs`,
-> `ingest.js` — sends no referrer at all, so a referrer-restricted key returns
-> `403 API_KEY_HTTP_REFERRER_BLOCKED` to all of them. Applying the restriction
-> to the single shared key on 2026-08-31 silently broke the entire ingestion
-> pipeline while the web app carried on working perfectly.
->
-> | Key | Application restriction | API restriction | Lives in |
-> |---|---|---|---|
-> | **Browser** | HTTP referrer `glosilex.vercel.app/*` | Generative Language API | Vercel, as `VITE_GEMINI_API_KEY` |
-> | **Agent** | **None** — servers send no referrer | Generative Language API | n8n credential, GitHub Actions secret, local `.env`, all as `GEMINI_API_KEY` |
->
-> The agent key is **server-side only** and belongs in the same category as
-> `SUPABASE_SERVICE_ROLE_KEY`: never in Vercel, never in the browser, never
-> committed. IP restriction is not a usable control for it, because n8n Cloud
-> and GitHub runners have dynamic addresses — the API restriction is what
-> limits the blast radius instead.
+> **Use separate keys for the site and the ingestion agent**, so one can be
+> replaced without stopping the other. Neither can be limited by website
+> address: on 2026-08-31 that limit was put on one shared key and stopped the
+> whole ingestion pipeline with `403 API_KEY_HTTP_REFERRER_BLOCKED`. Limit both
+> to the Generative Language API.
 
-**Proper fix (not yet implemented):** proxy Gemini through a Vercel serverless
-function so the key stays server-side. The `@google/genai` SDK supports
-`httpOptions.baseUrl`, so this does not require rewriting call sites — only
-repointing the client and adding the function.
+### Limits on Use
+
+Each server function checks that the request comes from the site's own pages, limits text and request size, and allows each visitor about 40 points in 10 minutes (Ask costs 1, the other tools 4). **These counts are kept in each server copy's memory**, so they slow a stranger down but are not a hard cap, and a script can fake the page address. The hard caps are a small prepaid balance with auto-reload off, and a Vercel Firewall rate-limit rule, which is not set up yet.
 
 **Safe for client exposure:**
 - `VITE_SUPABASE_URL`
@@ -1287,7 +1148,7 @@ repointing the client and adding the function.
 - `SUPABASE_SERVICE_ROLE_KEY` — bypasses RLS entirely. Lives in GitHub Actions
   secrets and locally in `.env`. Never in Vercel, never in the browser, never
   committed.
-- `GEMINI_API_KEY` (unprefixed) — used by the agent and `ingest.js`
+- `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` — server functions; the agent has its own Gemini key
 
 ### `.gitignore` Protection
 
@@ -1299,7 +1160,8 @@ n8n workflow with the project id substituted.
 
 - No named user accounts. Anonymous auth gives per-browser isolation, not
   per-person identity, and clearing site data starts a new identity.
-- Gemini is still called from the browser (see mitigation above).
+- `compliance_reports` can be read by any visitor with an anonymous session, not
+  only the person who made the row. Fixing this changes the live database.
 - `ingest.js` and `agent/backfill.mjs` are privileged and must run only in a
   trusted environment or GitHub Actions with secrets.
 - **Denied-party screening does not exist.** The Entity List text is in the
@@ -1310,8 +1172,10 @@ n8n workflow with the project id substituted.
 ---
 ## 14. Regulatory Coverage
 
-**28 documents, 15,948 chunks, three regimes.** Maintained by the Corpus
-Sentinel (section 19). This table was generated from `corpus_registry` on
+**28 documents, 15,948 chunks, three regimes.** Kept by the Corpus
+Sentinel (section 18), which has been stopped since late 2026: GitHub turned off its
+daily run after 60 quiet days, and its last run, on 20 November, failed. The
+library has not been checked against the official rules since. This table was generated from `corpus_registry` on
 2026-08-31; for the live position run `node agent/report.mjs`.
 
 | Document | Regime | Citation | Watch | Version held | Chunks |
@@ -1347,7 +1211,7 @@ Sentinel (section 19). This table was generated from `corpus_registry` on
 
 ### Watch methods, and why the distinction matters
 
-- **`ecfr`** — machine-checkable. The agent polls the eCFR versioner API daily.
+- **`ecfr`** — machine-checkable. The agent asks the eCFR versioner API; daily when it is running.
 - **`manual`** — no API exists. DGFT publishes SCOMET changes as gazette PDFs, so
   a human must check on a 30-day cadence. Overdue is visible in the report
   rather than silent. Auto-ingesting a government PDF nobody has read is how a
@@ -1404,7 +1268,7 @@ monitoring it.
 
 - RLS corrected; anonymous auth added; retrieval restored
 - Zero-chunk retrieval now throws instead of answering ungrounded
-- Corpus Sentinel agent built (section 19); corpus current across three regimes
+- Corpus Sentinel agent built (section 18)
 - ITAR ingested and reachable in Ask Compliance
 - Citation whitelist corrected — it had been forbidding 15 of 28 documents
 - Per-jurisdiction retrieval in Ask, so adding a regime cannot displace another
@@ -1412,7 +1276,7 @@ monitoring it.
 
 ### Open — near term
 
-- **Gemini serverless proxy** so the API key leaves the browser entirely
+- The rebuild, in five stages: [docs/REBUILD_PLAN.md](docs/REBUILD_PLAN.md)
 - **OFAC SDN branch** for the agent. The Treasury endpoint is live and exposes a
   `Last-Modified` header, so change detection is straightforward. Marked
   Critical in the domain gap analysis.
@@ -1455,13 +1319,15 @@ rg -n "TODO|FIXME|XXX" .
 ---
 ## 16. Contributing
 
-This is a private production-oriented application. Recommended internal development workflow:
+This is a personal project. Working steps:
 
 1. Create a feature branch from `main`
 2. Keep changes scoped to a single module or infrastructure concern
-3. Run type checks before committing:
+3. Run the checks before committing:
    ```bash
    npm run lint
+   npm test
+   npm run test:clicks
    ```
 4. If a change affects Supabase schema — update the relevant root `.sql` files and `supabase_security.sql`
 5. If a change affects retrieval, embeddings, or HyDE behaviour — verify compatibility with existing `regulatory_chunks` embeddings and document whether re-ingestion is required
@@ -1474,7 +1340,7 @@ This is a private production-oriented application. Recommended internal developm
 
 ## 17. Final Bug & Issue Verification Status
 
-All bugs and issues identified during development and testing have been resolved as of April 2026.
+This table is a record from April 2026, kept as it was. File names in it are from the older version. Known open issues are in section 15.
 
 | # | Issue | Status |
 |---|---|---|
@@ -1485,7 +1351,7 @@ All bugs and issues identified during development and testing have been resolved
 | Bug 5 | `GEMINI_API_KEY` mismatch between `lib/gemini.ts` and `.env.example` | ✅ Fixed |
 | Bug 7 | Regulatory Basis table Status column blank for Management Commitment, ECO Appointment, Product Classification, License Determination | ✅ Fixed — `ICP_COMPONENT_GROUPS` short names (e.g., "Management Commitment") didn't match Gemini-returned full names (e.g., "Management Commitment & Policy Statement"); fixed by replacing `===` with a bidirectional `startsWith` match |
 | Bug 8 | Cross-Jurisdiction Analysis block never rendered despite both SCOMET and EAR being in scope | ✅ Fixed — jurisdiction condition checked `'SCOMET:INDIA'` and `'EAR:US'` (colon-separated) but the state array stores `'SCOMET_INDIA'` and `'EAR_US'` (underscore-separated); corrected to underscore keys |
-| Issue 1 | HyDE not implemented (pseudo-HyDE only) | ✅ Implemented in all 4 modules |
+| Issue 1 | HyDE not implemented (pseudo-HyDE only) | ✅ Implemented in 3 of 4 modules (not ICP) |
 | Issue 2 | `getGemini` singleton not enforced | ✅ Fixed |
 | Issue 3 | `.env.example` incomplete for Vercel deployment | ✅ Fixed |
 | Issue 4 | Two duplicate `getGemini` exports | ✅ Consolidated to `services/gemini.ts` |
@@ -1585,8 +1451,8 @@ node agent/report.mjs                # freshness + audit report
 ```
 
 Or from GitHub: **Actions -> Corpus Sentinel Worker -> Run workflow**. It also
-runs daily at 01:00 UTC as a safety net, and on `repository_dispatch` when n8n
-delegates.
+is set to run daily at 01:00 UTC, and on `repository_dispatch` when n8n
+delegates. **The daily run is currently off** (section 14); restarting it is G5.
 
 ---
 

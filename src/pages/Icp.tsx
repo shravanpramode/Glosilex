@@ -12,6 +12,7 @@ import { extractTextFromFile, getFileTypeLabel } from '../utils/fileParser';
 import { runICPChain, ICPResult, ICPGap, DocFlowStep, PartialICPData } from '../lib/icpService';
 import { normalizeICPResult } from '../lib/reportService';
 import { LoadingSteps } from '../components/LoadingSteps';
+import { failureMessage, retryMessage } from '../lib/api';
 import { RiskBadge } from '../components/RiskBadge';
 import { cleanContent } from '../utils/contentCleaner';
 import { ProductSummaryCard } from '../components/ProductSummaryCard';
@@ -219,11 +220,13 @@ export const Icp: React.FC = () => {
     setLoadingSteps(['Extracting ICP structure...','Mapping against SCOMET requirements...','Mapping against EAR requirements...','Identifying compliance gaps...','Generating SOP language...','Building documentation flow...']);
     setCurrentStep(0);
     try {
-      const assessmentResult = await runICPChain(
-        hasExistingIcp ? (uploadedFileText || '') : '',
+      const assessmentResult = await runICPChain({
+        icpText: hasExistingIcp ? (uploadedFileText || '') : '',
         companyName,
         jurisdictions,
-        (step) => {
+        partial: resumeFromPartial ? (partialIcpData ?? undefined) : undefined,
+      }, {
+        onProgress: (step) => {
           setRetryStatus(null);
           if (step.includes('Extracting')) setCurrentStep(0);
           else if (step.includes('SCOMET')) setCurrentStep(1);
@@ -232,27 +235,16 @@ export const Icp: React.FC = () => {
           else if (step.includes('SOP')) setCurrentStep(4);
           else if (step.includes('flow')) setCurrentStep(5);
         },
-        (attempt, delayMs, reason) => {
-          setRetryStatus(`Gemini ${reason.includes('429') ? 'rate limited' : 'overloaded'} — retrying in ${Math.round(delayMs / 1000)}s (attempt ${attempt}/6)`);
-        },
-        (partial) => setPartialIcpData(partial),
-        resumeFromPartial ? (partialIcpData ?? undefined) : undefined
-      );
+        onRetry: (notice) => setRetryStatus(retryMessage(notice)),
+        onPartial: setPartialIcpData,
+      });
       setResult(assessmentResult);
       setRetryStatus(null);
       setPartialIcpData(null);
     } catch (err: any) {
       console.error('Assessment failed:', err);
-      const errMsg = String(err?.message || JSON.stringify(err) || '');
-      if (errMsg.includes('503') || errMsg.includes('UNAVAILABLE')) {
-        setError('Gemini is temporarily overloaded (Google-side issue). This is not a problem with your input or connection. Please wait 2–3 minutes and click Retry — your next attempt will likely succeed.');
-      } else if (errMsg.includes('429') || errMsg.includes('RESOURCE_EXHAUSTED')) {
-        setError('Gemini API rate limit reached. Please wait 1–2 minutes before retrying.');
-      } else if (errMsg.includes('empty response')) {
-        setError('Gemini returned an empty response — this occasionally happens on complex inputs. Please retry.');
-      } else {
-        setError('An error occurred during the assessment. Please check your connection and try again.');
-      }
+      setRetryStatus(null);
+      setError(failureMessage(err));
     } finally { setIsLoading(false); }
   };
 

@@ -10,6 +10,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { extractTextFromPdf } from '../utils/pdfParser';
 import { LoadingSteps } from '../components/LoadingSteps';
+import { failureMessage, retryMessage } from '../lib/api';
 import { RiskBadge } from '../components/RiskBadge';
 import { ProductSummaryCard } from '../components/ProductSummaryCard';
 import { cleanContent, extractConfidence } from '../utils/contentCleaner';
@@ -503,36 +504,24 @@ export const Classify: React.FC = () => {
       const jurisdictions: string[] = [];
       if (scometEnabled) jurisdictions.push('SCOMET_INDIA');
       if (earEnabled)    jurisdictions.push('EAR_US');
-      const classificationResult = await runClassificationChain(
-        productDesc, pdfText, jurisdictions,
-        (stepMsg) => {
+      const classificationResult = await runClassificationChain({
+        productInput: productDesc, documentText: pdfText, jurisdictions,
+        partial: resumeFromPartial ? (partialClassifyData ?? undefined) : undefined,
+      }, {
+        onProgress: (stepMsg) => {
           setRetryStatus(null);
           const index = steps.findIndex(s => stepMsg.includes(s.replace('...', '')));
           if (index !== -1) setCurrentStep(index);
         },
-        (attempt, delayMs, reason) => {
-          setRetryStatus(
-            `Gemini ${reason === '429 rate-limit' ? 'rate limited' : 'overloaded'} — retrying in ${Math.round(delayMs / 1000)}s (attempt ${attempt}/6)`
-          );
-          setTimeout(() => setRetryStatus(null), delayMs + 200);
-        },
-        (partial) => setPartialClassifyData(partial),
-        resumeFromPartial ? (partialClassifyData ?? undefined) : undefined
-      );
+        onRetry: (notice) => setRetryStatus(retryMessage(notice)),
+        onPartial: setPartialClassifyData,
+      });
       setResult(classificationResult);
       setPartialClassifyData(null);
     } catch (err: any) {
       console.error('Assessment failed:', err);
-      const errMsg = String(err?.message || JSON.stringify(err) || '');
-      if (errMsg.includes('503') || errMsg.includes('UNAVAILABLE')) {
-        setError('Gemini is temporarily overloaded (Google-side issue). This is not a problem with your input or connection. Please wait 2–3 minutes and click Retry — your next attempt will likely succeed.');
-      } else if (errMsg.includes('429') || errMsg.includes('RESOURCE_EXHAUSTED')) {
-        setError('Gemini API rate limit reached. Please wait 1–2 minutes before retrying.');
-      } else if (errMsg.includes('empty response')) {
-        setError('Gemini returned an empty response — this occasionally happens on complex inputs. Please retry.');
-      } else {
-        setError('An error occurred during the assessment. Please check your connection and try again.');
-      }
+      setRetryStatus(null);
+      setError(failureMessage(err));
     } finally { setIsLoading(false); }
   };
 

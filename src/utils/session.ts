@@ -1,28 +1,8 @@
 import { getSupabase } from '../services/supabase';
 
-export const hasCredentials = () => {
-  const geminiKey = import.meta.env.VITE_GEMINI_API_KEY;
-      
-  const supabaseUrl = sessionStorage.getItem('SUPABASE_URL') 
-    || import.meta.env.VITE_SUPABASE_URL 
-    || import.meta.env.SUPABASE_URL 
-    || process.env.SUPABASE_URL;
-    
-  const supabaseKey = sessionStorage.getItem('SUPABASE_ANON_KEY') 
-    || import.meta.env.VITE_SUPABASE_ANON_KEY 
-    || import.meta.env.SUPABASE_ANON_KEY 
-    || process.env.SUPABASE_ANON_KEY;
-
-  const isValid = (val: string | null | undefined, placeholder: string) => {
-    return !!val && val !== placeholder;
-  };
-
-  return (
-    isValid(geminiKey, 'MY_GEMINI_API_KEY') &&
-    isValid(supabaseUrl, 'MY_SUPABASE_URL') &&
-    isValid(supabaseKey, 'MY_SUPABASE_ANON_KEY')
-  );
-};
+/** True when this copy of the site knows its database. The AI key lives on the server only. */
+export const hasDatabase = () =>
+  Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 export const saveCredentials = (supabaseUrl: string, supabaseAnonKey: string) => {
   sessionStorage.setItem('SUPABASE_URL', supabaseUrl);
