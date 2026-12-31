@@ -3,8 +3,8 @@ import { ToolError } from './errors.js';
 
 // Counts points per visitor and for everyone, in this server copy's memory.
 // Vercel can run more than one copy, and a new copy starts from zero, so this
-// slows a stranger down but is not a hard cap. The hard caps are the prepaid
-// balance with auto-reload off, and a Vercel Firewall rule (docs/REBUILD_PLAN.md).
+// slows a stranger down but is not a hard cap. A Vercel Firewall rule sits in front
+// (docs/REBUILD_PLAN.md); the hard cap is the prepaid balance with auto-reload off.
 interface Window { start: number; points: number }
 const visitors = new Map<string, Window>();
 let total: Window = { start: 0, points: 0 };

@@ -12,6 +12,7 @@ export interface Listeners<P = unknown> {
 }
 
 const OFFLINE = 'The site could not be reached, or the connection dropped. Please check your connection and try again.';
+const TOO_MANY = 'You have sent many requests in a short time. Please wait up to 10 minutes and try again.';
 
 /** Call one of our server functions and pass its progress on as it arrives. */
 export async function callTool<R, P = unknown>(tool: string, input: unknown, on: Listeners<P> = {}): Promise<R> {
@@ -45,6 +46,8 @@ export async function callTool<R, P = unknown>(tool: string, input: unknown, on:
     }
     if (done) break;
   }
+  // Our own server explains itself above. This 429 came from Vercel's firewall, in Vercel's format.
+  if (response.status === 429) throw new ToolFailure('too_many_requests', TOO_MANY);
   throw new ToolFailure('network', OFFLINE);
 }
 

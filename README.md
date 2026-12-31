@@ -1137,7 +1137,7 @@ Until this version is deployed, the live site still has the older browser key in
 
 ### Limits on Use
 
-Each server function checks that the request comes from the site's own pages, limits text and request size, and allows each visitor about 40 points in 10 minutes (Ask costs 1, the other tools 4). **These counts are kept in each server copy's memory**, so they slow a stranger down but are not a hard cap, and a script can fake the page address. The hard caps are a small prepaid balance with auto-reload off, and a Vercel Firewall rate-limit rule, which is not set up yet.
+Each server function checks that the request comes from the site's own pages, limits text and request size, and allows each visitor about 40 points in 10 minutes (Ask costs 1, the other tools 4). **These counts are kept in each server copy's memory**, so they slow a stranger down but are not a hard cap, and a script can fake the page address. In front of them, one Vercel Firewall rule allows 20 requests per 10 minutes from one internet address to `/api/` (set in the Vercel dashboard, not in this repository). Someone with many addresses can still get around it. The hard cap on spending is a small prepaid balance with auto-reload off.
 
 **Safe for client exposure:**
 - `VITE_SUPABASE_URL`

@@ -73,6 +73,14 @@ for (const gemini of ['no_credit_402', 'no_credit_429']) {
   });
 }
 
+// Vercel's firewall answers before our server does, in its own format.
+test('Ask: a visitor stopped by the firewall is told to wait', async ({ page }) => {
+  await page.route('**/api/ask', r => r.fulfill({ status: 429, contentType: 'application/json', body: '{"error":{"code":"429","message":"Too Many Requests","id":"test"}}' }));
+  await ask(page);
+  await expect(page.getByText('Please wait up to 10 minutes')).toBeVisible();
+  await expect(page.getByText('check your connection')).toHaveCount(0);
+});
+
 test('Ask: a busy service shows the wait, then the answer', async ({ page }) => {
   await setMode({ gemini: 'busy_once' });
   await ask(page);

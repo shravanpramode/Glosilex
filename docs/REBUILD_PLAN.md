@@ -47,10 +47,12 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 | If an Ask answer cites a document the search did not return, say so above the answer | The model's instructions list every document in the library, so it once cited the SCOMET list without being shown it. It is rare, so only a check in code is reliable. The model is now also told which documents it has | **Only a better instruction:** no guarantee. **Deleting the citation:** hides that a claim has no support. **Hiding the answer:** loses the good parts |
 | Match whole words when picking rule sets | "military" contains "itar" and "nuclear" contains "ear", so ordinary questions lost the Indian rules without a word | **Asking the model to pick:** one more paid call for a simple job |
 | ICP grades the original document | It used to grade a summary the model wrote first. In 1 of 14 runs that summary dropped half of a complete program: score 57% instead of 100%. After the change: 14 of 14 runs scored 100%, and the quotes match the document word for word (measured on one mock document). It also saves one paid call | **A better summary instruction:** the summary can still lose something, and nobody would see it |
-| Count requests in memory for now | Free and nothing to set up | **A shared counter (database or Redis):** exact, but a new service for a site with no users. The Vercel Firewall rule is the better next step |
+| Count requests in memory for now | Free and nothing to set up | **A shared counter (database or Redis):** exact, but a new service for a site with no users. The Vercel Firewall rule was the better next step, and is now on (next row) |
+| Limit each internet address to 20 requests per 10 minutes for `/api/`, with one Vercel Firewall rule (31 December 2026) | It runs before our code and is shared by all server copies in a region. The free plan includes one such rule (published). Measured: requests 1 to 20 passed, 21 to 27 were refused, pages still loaded | **Log only first:** safer when there is real traffic to study, but there are no users yet and the credit was exposed. **A lower number:** could block several people in one office, who share an address. **Vercel's default of 100 per minute:** too generous for paid AI calls |
 
 ### Open risks
-- **Request counts are per server copy**, so the limit is soft. Hard caps: a small prepaid balance with auto-reload off, and a Firewall rule.
+- **The request limit is not a hard cap.** Vercel counts per region, and someone using many internet addresses gets a fresh count for each. The hard cap on spending is the small prepaid balance with auto-reload off.
+- **Vercel's pages do not say what happens above the 1,000,000 checked requests included on the free plan.**
 - **The citation check covers Ask only,** and only document names. It does not check section numbers or whether the text supports the claim. Classify, ICP and Contracts come in G2.
 - **Contracts still works from extracted clauses,** the same design that failed in ICP. No loss seen in 4 runs, but that is few. Test it in G2, then change it if needed.
 - **Contracts can cite a document the search did not return:** 2 of 6 real runs (`Country_Risk_Reference`, `FTDR_Act_1992`). Ask warns about this; the other tools do not yet.
@@ -102,9 +104,9 @@ Updated 31 December 2026. Numbers are marked **measured**, **published** (from a
 | Priority | What | Why | When |
 |---|---|---|---|
 | 1 | Remove the test rows from the live database | The rows are invented: 6 conversations, 2 classifications, 1 ICP, 1 contract and 16 anonymous visitors (counted) | Now, with a yes for the rows |
-| 2 | Deploy a preview, then the live site | The live site cannot answer today | After 1 passes, with a yes for each |
-| 3 | Remove `VITE_GEMINI_API_KEY` from Vercel and delete the old key | It is readable in the live page code | Right after the live deploy; first confirm the agent uses a different key |
-| 4 | Add one Vercel Firewall rate-limit rule for `/api/` (one is included on the free plan, published) | The built-in limit is soft | With the live deploy |
+| 2 | ~~Deploy a preview, then the live site~~ | The live site could not answer | Done 31 December 2026 |
+| 3 | Delete the old Gemini key in Google Cloud | It was readable in the old live page; the new page has no key and the Vercel setting is gone | Now, by the owner; first confirm the agent uses a different key |
+| 4 | ~~Add one Vercel Firewall rate-limit rule for `/api/`~~ | The built-in limit is soft | Done 31 December 2026 |
 | 5 | Review the expected answers for G2 | Everything in G2 depends on them | Start of G2 |
 | 6 | Limit who can read `compliance_reports` | Any visitor can read every row | Before inviting anyone; changes the live database |
 | 7 | Check that `privacy@glosilex.com` exists | It is shown on the site | Before G3 ends |
