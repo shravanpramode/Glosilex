@@ -64,7 +64,7 @@ export function startFake(port = 0) {
         const user = json?.contents?.[0]?.parts?.[0]?.text ?? '';
         calls.push({ to: 'gemini', embed, path: url.pathname, system, user, config: json?.generationConfig, size: json?.requests?.[0]?.outputDimensionality });
         const nth = calls.filter(c => c.to === 'gemini').length;
-        if (mode.gemini === 'no_credit_402') return send(...googleError(402, 'FAILED_PRECONDITION', CREDIT));
+        if (mode.gemini === 'no_credit_402' || nth > mode.creditFor) return send(...googleError(402, 'FAILED_PRECONDITION', CREDIT));
         if (mode.gemini === 'no_credit_429') return send(...googleError(429, 'RESOURCE_EXHAUSTED', CREDIT));
         if (mode.gemini === 'bad_key') return send(...googleError(400, 'INVALID_ARGUMENT', 'API key not valid. Please pass a valid API key.'));
         if (mode.gemini === 'busy' || (mode.gemini === 'busy_once' && nth === 1)) return send(...googleError(503, 'UNAVAILABLE', 'The model is overloaded.'));

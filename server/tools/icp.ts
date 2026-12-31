@@ -158,25 +158,9 @@ export async function runIcpReview(run: Run, input: IcpInput): Promise<ICPResult
   const { jurisdictions, partial: partialData } = input;
   const icpText = input.icpText.trim() || 'No ICP provided';
 
-  // Step 1: Extract ICP structure
-  let extractedStructure: any;
-  let structureString: string;
-  if (partialData && partialData.lastCompletedStep >= 1 && partialData.extractedStructure) {
-    run.progress('Extracting ICP structure...');
-    extractedStructure = partialData.extractedStructure;
-    structureString = partialData.structureString!;
-  } else {
-    run.progress('Extracting ICP structure...');
-    const step1System = `${GLOBAL_SYSTEM_PROMPT}\n\n${ICP_CHAIN.step1_extractStructure.replace('{{text}}', '')}`;
-    const step1Response = await callModel(run, { system: step1System, user: icpText, temperature: 0.0, json: true });
-    try {
-      extractedStructure = JSON.parse(step1Response);
-    } catch (e) {
-      extractedStructure = { raw: step1Response };
-    }
-    structureString = JSON.stringify(extractedStructure);
-    run.partial({ lastCompletedStep: 1, extractedStructure, structureString });
-  }
+  // There is no step 1 any more. It had the model summarize the document first, and
+  // the summary once dropped half of a complete program, which was then graded as
+  // "missing". Steps 2 and 3 now read the original text.
 
   // Step 2: Map against SCOMET requirements
   let scometMapping = 'Not evaluated (SCOMET not selected)';
@@ -192,9 +176,9 @@ export async function runIcpReview(run: Run, input: IcpInput): Promise<ICPResult
     allChunks = [...allChunks, ...scometChunks];
     const scometContext = formatRules(scometChunks);
     
-    const step2System = `${GLOBAL_SYSTEM_PROMPT}\n\n${ICP_CHAIN.step2_mapScomet.replace('{{icp_structure}}', () => structureString).replace('{{scomet_context}}', '')}`;
+    const step2System = `${GLOBAL_SYSTEM_PROMPT}\n\n${ICP_CHAIN.step2_mapScomet.replace('{{icp_text}}', () => icpText).replace('{{scomet_context}}', '')}`;
     scometMapping = await callModel(run, { system: step2System, user: 'Map against SCOMET', context: scometContext, temperature: 0.0, json: true });
-    run.partial({ lastCompletedStep: 2, extractedStructure, structureString, scometMapping, allChunks: [...allChunks] });
+    run.partial({ lastCompletedStep: 2, scometMapping, allChunks: [...allChunks] });
   }
 
   // Step 3: Map against EAR requirements
@@ -210,9 +194,9 @@ export async function runIcpReview(run: Run, input: IcpInput): Promise<ICPResult
     allChunks = [...allChunks, ...earChunks];
     const earContext = formatRules(earChunks);
     
-    const step3System = `${GLOBAL_SYSTEM_PROMPT}\n\n${ICP_CHAIN.step3_mapEar.replace('{{icp_structure}}', () => structureString).replace('{{ear_context}}', '')}`;
+    const step3System = `${GLOBAL_SYSTEM_PROMPT}\n\n${ICP_CHAIN.step3_mapEar.replace('{{icp_text}}', () => icpText).replace('{{ear_context}}', '')}`;
     earMapping = await callModel(run, { system: step3System, user: 'Map against EAR', context: earContext, temperature: 0.0, json: true });
-    run.partial({ lastCompletedStep: 3, extractedStructure, structureString, scometMapping, earMapping, allChunks: [...allChunks] });
+    run.partial({ lastCompletedStep: 3, scometMapping, earMapping, allChunks: [...allChunks] });
   }
 
   // Step 4: Identify gaps — pass mappings as context, NOT embedded in system prompt
@@ -250,7 +234,7 @@ export async function runIcpReview(run: Run, input: IcpInput): Promise<ICPResult
         });
       }
     }
-    run.partial({ lastCompletedStep: 4, extractedStructure, structureString, scometMapping, earMapping, allChunks: [...allChunks], gapList: [...gapList] });
+    run.partial({ lastCompletedStep: 4, scometMapping, earMapping, allChunks: [...allChunks], gapList: [...gapList] });
   }
 
   // Step 5: Generate SOP text — pass gapList as context
@@ -269,7 +253,7 @@ export async function runIcpReview(run: Run, input: IcpInput): Promise<ICPResult
     if (step5Parsed.length >= 14) {
       gapListWithSop = step5Parsed;
     }
-    run.partial({ lastCompletedStep: 5, extractedStructure, structureString, scometMapping, earMapping, allChunks: [...allChunks], gapList, gapListWithSop });
+    run.partial({ lastCompletedStep: 5, scometMapping, earMapping, allChunks: [...allChunks], gapList, gapListWithSop });
   }
 
   // Step 6: Build documentation flow — pass analysis data as context
@@ -279,7 +263,7 @@ export async function runIcpReview(run: Run, input: IcpInput): Promise<ICPResult
   const step6Response = await callModel(run, { system: step6System, user: 'Build the recommended documentation flow based on the gap analysis.', context: JSON.stringify(gapListWithSop), temperature: 0.1, json: true });
 
   let docFlow: DocFlowStep[] = parseArrayResponse(step6Response);
-  run.partial({ lastCompletedStep: 6, extractedStructure, structureString, scometMapping, earMapping, allChunks: [...allChunks], gapList, gapListWithSop });
+  run.partial({ lastCompletedStep: 6, scometMapping, earMapping, allChunks: [...allChunks], gapList, gapListWithSop });
 
   // Calculate scores
   const overallScore = calculateScore(gapListWithSop);

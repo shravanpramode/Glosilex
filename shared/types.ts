@@ -148,9 +148,8 @@ export interface ICPResult {
   chunksUsed?: any[];
 }
 export interface PartialICPData {
-  lastCompletedStep: 1 | 2 | 3 | 4 | 5 | 6;
-  extractedStructure?: any;
-  structureString?: string;
+  /** Steps are numbered 2 to 6; step 1 (a summary of the document) was removed. */
+  lastCompletedStep: 2 | 3 | 4 | 5 | 6;
   scometMapping?: string;
   earMapping?: string;
   allChunks?: any[];

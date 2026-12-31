@@ -904,7 +904,7 @@ npm run dev
 | Type check | `npm run lint` | Runs `tsc --noEmit` |
 | Server tests | `npm test` | No key or credit needed; uses stand-in services |
 | Click tests | `npm run test:clicks` | Builds, searches the files for keys, then clicks through every tool in Edge |
-| Fault trials | `npm run test:faults` | Breaks the server code in 22 ways and checks a test notices each |
+| Fault trials | `npm run test:faults` | Breaks the server code in 23 ways and checks a test notices each |
 | Live check | `npm run check:live` | Asks one real question on a running copy. Uses a little AI credit |
 | Clean | `npm run clean` | Removes `dist/` folder |
 
@@ -1049,9 +1049,9 @@ Earlier versions of this file said the ICP tool used HyDE. The code does not: it
 **Key Outputs:** Gap analysis array with status (Present/Partial/Missing), priority (P1/P2/P3), gap description, SOP language, citations; overall score; SCOMET and EAR sub-scores; documentation flow (`doc_flow`)
 
 **Chain steps:**
-1. **Step 1:** Extract ICP structure from the uploaded document (or note "building from scratch") — pure LLM extraction, no retrieval
-2. **Step 2:** fixed phrase → `embedText()` → `hybrid_search(['SCOMET_INDIA'], match_count: 7)` → Gemini maps ICP structure against SCOMET requirements; returns `components[]` JSON with status, gapDescription, citation, evidence per component
-3. **Step 3:** fixed phrase → `embedText()` → `hybrid_search(['EAR_US'], match_count: 7)` → Gemini maps ICP structure against EAR requirements; same output shape as Step 2
+1. **Step 1:** removed on 31 December 2026. The model used to summarize the document first, and the later steps graded the summary; one real run lost several sections that way. Steps 2 and 3 now read the original text
+2. **Step 2:** fixed phrase → `embedText()` → `hybrid_search(['SCOMET_INDIA'], match_count: 7)` → the model maps the original ICP text against SCOMET requirements; returns `components[]` JSON with status, gapDescription, citation, evidence per component
+3. **Step 3:** fixed phrase → `embedText()` → `hybrid_search(['EAR_US'], match_count: 7)` → the model maps the original ICP text against EAR requirements; same output shape as Step 2
 4. **Step 4:** `buildGapListFromMappings()` — deterministic merge of Step 2 and Step 3 outputs; worst-case status selected per component; P1/P2/P3 priority assigned based on component criticality; jurisdiction (`SCOMET` / `EAR` / `Both`) derived from which frameworks have the gap; safety-net ensures all 14 canonical component names are always present
 5. **Step 5:** SOP text generation — Gemini adds ready-to-use SOP language to each gap item; if Step 5 returns fewer than 14 items, Step 4 output is preserved without SOP text
 6. **Step 6:** Documentation flow (`STATIC_DOC_FLOW`) — builds the 19-document ordered compliance roadmap; `ICP_COMPONENT_GROUPS` from `icpDocGroups.ts` links each document back to its ICP component group

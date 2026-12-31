@@ -217,7 +217,7 @@ export const Icp: React.FC = () => {
     if (jurisdictions.length === 0) { alert('Please select at least one jurisdiction.'); return; }
     if (hasExistingIcp && !uploadedFileText) { alert('Please upload an ICP document or select "Start fresh".'); return; }
     setIsLoading(true); setFrozenCompanyName(companyName); setResult(null); setError(null);
-    setLoadingSteps(['Extracting ICP structure...','Mapping against SCOMET requirements...','Mapping against EAR requirements...','Identifying compliance gaps...','Generating SOP language...','Building documentation flow...']);
+    setLoadingSteps(['Mapping against SCOMET requirements...','Mapping against EAR requirements...','Identifying compliance gaps...','Generating SOP language...','Building documentation flow...']);
     setCurrentStep(0);
     try {
       const assessmentResult = await runICPChain({
@@ -228,12 +228,11 @@ export const Icp: React.FC = () => {
       }, {
         onProgress: (step) => {
           setRetryStatus(null);
-          if (step.includes('Extracting')) setCurrentStep(0);
-          else if (step.includes('SCOMET')) setCurrentStep(1);
-          else if (step.includes('EAR')) setCurrentStep(2);
-          else if (step.includes('gaps') || step.includes('gap')) setCurrentStep(3);
-          else if (step.includes('SOP')) setCurrentStep(4);
-          else if (step.includes('flow')) setCurrentStep(5);
+          if (step.includes('SCOMET')) setCurrentStep(0);
+          else if (step.includes('EAR')) setCurrentStep(1);
+          else if (step.includes('gap')) setCurrentStep(2);
+          else if (step.includes('SOP')) setCurrentStep(3);
+          else if (step.includes('flow')) setCurrentStep(4);
         },
         onRetry: (notice) => setRetryStatus(retryMessage(notice)),
         onPartial: setPartialIcpData,
@@ -570,7 +569,7 @@ export const Icp: React.FC = () => {
                 className="font-semibold py-2.5 px-6 rounded-xl text-white text-sm transition-colors min-h-[44px]"
                 style={{ background: T.teal }}>
                 {partialIcpData
-                  ? `Resume from Step ${partialIcpData.lastCompletedStep + 1} of 6`
+                  ? `Resume from Step ${partialIcpData.lastCompletedStep} of 5`
                   : 'Retry Assessment'}
               </button>
               {partialIcpData && (

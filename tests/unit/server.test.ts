@@ -81,6 +81,13 @@ describe('answers', () => {
     expect(sent('rules_by_id')).toHaveLength(1);
     expect(JSON.stringify(fake.calls())).not.toContain('FORGED RULE');
   });
+  it('ICP grades the original document against both rule sets, not a summary of it', async () => {
+    const icpText = '8. RECORDKEEPING\nRecords are kept for 7 years. Cost: $& $1.\n14. SCREENING\nLast line.';
+    await call('icp', { ...ICP, icpText });
+    for (const step of ['Map against SCOMET', 'Map against EAR']) {
+      expect(sent('gemini').find((c: any) => c.user === step).system).toContain(icpText);
+    }
+  });
   it('continues a stopped run from its last finished step', async () => {
     const first = await call('classify', CLASSIFY);
     const partial = first.of('partial').find(e => e.data.lastCompletedStep === 3).data;
@@ -204,7 +211,8 @@ describe('protection', () => {
   });
   it('stops paying for AI calls when the visitor leaves', async () => {
     fake.setMode({ slowMs: 40 });
-    const response = await handleTool('icp', new Request('http://site.test/api/icp', { method: 'POST', headers: { host: 'site.test', origin: 'http://site.test' }, body: JSON.stringify(ICP) }));
+    // Classify, because its first step is an AI call; ICP starts with a search.
+    const response = await handleTool('classify', new Request('http://site.test/api/classify', { method: 'POST', headers: { host: 'site.test', origin: 'http://site.test' }, body: JSON.stringify(CLASSIFY) }));
     const reader = response.body!.getReader();
     await reader.read();
     await reader.cancel();

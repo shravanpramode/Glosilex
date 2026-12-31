@@ -114,6 +114,19 @@ test('ICP: result, then a report with a written summary', async ({ page }) => {
   await expect(page.getByText('Test executive summary.').first()).toBeVisible();
 });
 
+test('ICP: a run stopped after step 1 resumes at step 2', async ({ page }) => {
+  await setMode({ creditFor: 2 }); // one search and one mapping, then the balance is empty
+  await page.goto('/icp');
+  await page.getByPlaceholder('e.g. Acme Semiconductors').fill('Test Co');
+  await page.getByRole('button', { name: '+ Start fresh' }).click();
+  await page.getByRole('button', { name: 'Run ICP Assessment' }).click();
+  await expect(page.getByText(/run out of credit/)).toBeVisible();
+  await setMode({});
+  await page.getByRole('button', { name: 'Resume from Step 2 of 5' }).click();
+  await expect(page.getByText('Test gap.').first()).toBeVisible();
+  expect((await calls('gemini')).filter((c: any) => c.user === 'Map against SCOMET')).toHaveLength(0);
+});
+
 test('Contracts: upload a file, get a result', async ({ page }) => {
   await page.goto('/contracts');
   await page.locator('input[type=file]').setInputFiles({ name: 'test.txt', mimeType: 'text/plain', buffer: Buffer.from('Test contract text.') });

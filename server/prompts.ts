@@ -514,11 +514,7 @@ ANALYSIS: {{analysis}}`
 };
 
 export const ICP_CHAIN = {
-  step1_extractStructure: `Extract the structural elements, policies, and procedures from the provided Internal Compliance Program (ICP) document text.
-Return the output as a structured JSON object representing the identified ICP components.
-ICP TEXT: {{text}}`,
-
-  step2_mapScomet: `Map the extracted ICP structure against the retrieved India SCOMET ICP requirements.
+  step2_mapScomet: `Map the ICP document against the retrieved India SCOMET ICP requirements.
 Assess each of the 14 standard ICP components listed below against the provided regulatory context and the user's ICP document.
 
 THE 14 STANDARD COMPONENTS (you must evaluate ALL 14):
@@ -598,10 +594,13 @@ Return a JSON object with EXACTLY this structure — no extra keys, no missing k
 }
 All 14 components MUST appear in the "components" array. Never omit a component.
 
-ICP STRUCTURE: {{icp_structure}}
+ICP DOCUMENT (the complete original text):
+{{icp_text}}
+END OF ICP DOCUMENT
+
 SCOMET CONTEXT: {{scomet_context}}`,
 
-  step3_mapEar: `Map the extracted ICP structure against the retrieved US EAR/BIS ICP requirements.
+  step3_mapEar: `Map the ICP document against the retrieved US EAR/BIS ICP requirements.
 IMPORTANT: Follow Rule 13 for EAR jurisdiction reasoning. CITATION RULE: Cite all retrieved regulatory documents even if the finding is compliant.
 Assess each of the 14 standard ICP components listed below against the provided EAR regulatory context and the user's ICP document.
 
@@ -682,7 +681,10 @@ Return a JSON object with EXACTLY this structure — no extra keys, no missing k
 }
 All 14 components MUST appear in the "components" array. Never omit a component.
 
-ICP STRUCTURE: {{icp_structure}}
+ICP DOCUMENT (the complete original text):
+{{icp_text}}
+END OF ICP DOCUMENT
+
 EAR CONTEXT: {{ear_context}}`,
 
   step4_identifyGaps: `Analyze the SCOMET and EAR mapping results and return a unified compliance assessment for ALL 14 standard ICP components.
