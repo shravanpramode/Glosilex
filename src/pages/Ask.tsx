@@ -28,6 +28,8 @@ interface Message {
   citations?: any[];
   dualFlag?: boolean;
   chunksUsed?: any[];
+  /** A failure message, not an answer: no risk label. */
+  failed?: boolean;
 }
 
 const KB_ITEMS = {
@@ -299,6 +301,7 @@ export const Ask: React.FC = () => {
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: failureMessage(error),
+        failed: true,
       }]);
     } finally {
       setRetryStatus(null);
@@ -908,7 +911,7 @@ export const Ask: React.FC = () => {
                         }}
                       >
                         {/* Meta row */}
-                        <div
+                        {!msg.failed && <div
                           className="mb-3 pb-2.5 flex flex-wrap gap-2 items-center border-b"
                           style={{ borderColor: 'rgba(180,185,190,0.10)' }}
                         >
@@ -936,7 +939,7 @@ export const Ask: React.FC = () => {
                               {msg.confidence}
                             </span>
                           )}
-                        </div>
+                        </div>}
 
                         {/* Content */}
                         {renderFormattedContent(msg.content)}

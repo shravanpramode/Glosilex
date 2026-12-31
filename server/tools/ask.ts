@@ -1,4 +1,5 @@
 import { callModel } from '../answerModel.js';
+import { onlyTheseDocuments, sourcesNotFound } from '../citations.js';
 import { answerModel } from '../config.js';
 import { hypotheticalRule } from '../hyde.js';
 import { GLOBAL_SYSTEM_PROMPT, QA_PROMPT } from '../prompts.js';
@@ -23,15 +24,6 @@ const TOPICS: [string[], string][] = [
 export function withOfficialTerms(question: string): string {
   const q = question.toLowerCase();
   return [question, ...TOPICS.filter(([words]) => words.some(w => q.includes(w))).map(([, terms]) => terms)].join('. ');
-}
-
-/** Documents the answer cites that the model was never given for this question. */
-export function sourcesNotFound(answer: string, chunks: RuleChunk[], earlierAnalysis = ''): string[] {
-  const cited = [...answer.matchAll(/Source:\s*([^|,;\]\n]+)/g)].map(m => m[1].trim());
-  return [...new Set(cited)].filter(name =>
-    !chunks.some(c => c.document_name === name)
-    && !/uploaded|\.(pdf|docx?|txt)$/i.test(name) // the visitor's own file
-    && !earlierAnalysis.includes(name));
 }
 
 const sameSet = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
@@ -64,10 +56,7 @@ export async function runAsk(run: Run, input: AskInput): Promise<AskOutput> {
   let system = `${GLOBAL_SYSTEM_PROMPT}\n\n${QA_PROMPT}`;
   if (documentText) system += `\n\nUPLOADED DOCUMENT:\n${documentText}`;
   if (earlierAnalysis) system += `\n\nPREVIOUS ANALYSIS CONTEXT (HIDDEN FROM USER):\n${earlierAnalysis}`;
-  // The general instructions list every document in the library, so the model could
-  // cite one it was not shown. Tell it which ones it has, then check in code.
-  const given = [...new Set(chunks.map(c => c.document_name))].join(', ');
-  system += `\n\nDOCUMENTS FOUND FOR THIS QUESTION: ${given}. Cite only these rule documents. The longer list of valid names above only shows how names are spelled.`;
+  system += onlyTheseDocuments(chunks);
   let answer = await callModel(run, { system, user, context: formatRules(chunks) });
   const missing = sourcesNotFound(answer, chunks, earlierAnalysis);
   if (missing.length) {

@@ -415,6 +415,12 @@ export const Report: React.FC = () => {
                   </h4>
                 </div>
               </div>
+              {reportData.citationWarning && (
+                <p className="mb-4 flex items-start gap-2 text-sm leading-relaxed" role="note" style={{ color: '#92400e' }}>
+                  <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                  {reportData.citationWarning}
+                </p>
+              )}
               <div className="prose prose-sm max-w-none text-[var(--color-glosilex-light-body)] whitespace-pre-wrap">
                 <div className="markdown-body">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{cleanContent(reportData.summary)}</ReactMarkdown>

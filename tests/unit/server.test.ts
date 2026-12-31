@@ -8,7 +8,7 @@ import { fromProvider } from '../../server/errors';
 import { resetLimits, spend } from '../../server/limits';
 import { fill } from '../../server/run';
 import { detectJurisdiction } from '../../server/search';
-import { sourcesNotFound } from '../../server/tools/ask';
+import { sourcesNotFound } from '../../server/citations';
 
 let fake: any;
 const KEY = 'test-gemini-key-not-real-0001';
@@ -52,6 +52,19 @@ describe('answers', () => {
   it('tells the model which documents were found', async () => {
     await call('ask', ASK);
     expect(sent('gemini').at(-1).system).toContain('DOCUMENTS FOUND FOR THIS QUESTION: TEST_EAR_Part774.');
+  });
+  it('tells Contracts which documents were found, wherever it writes citations', async () => {
+    await call('contracts', CONTRACT);
+    for (const start of ['Retrieve required', 'Assess adequacy', 'Generate clause']) {
+      const step = sent('gemini').find((c: any) => c.user?.startsWith(start));
+      expect(step.system, start).toMatch(/DOCUMENTS FOUND FOR THIS QUESTION: [^.]*TEST_EAR_Part774/);
+    }
+  });
+  it('Contracts names the clause that cites a document search did not return, and only then', async () => {
+    expect((await call('contracts', CONTRACT)).last.data.citationWarning).toBeUndefined();
+    fake.setMode({ gemini: 'unseen_source' });
+    const { citationWarning } = (await call('contracts', CONTRACT)).last.data;
+    expect(citationWarning).toMatch(/^Check these clauses: Re-Export Restrictions \(TEST_NEVER_FOUND\)\. /);
   });
   it('does not warn about the visitor\'s own file or an earlier analysis', () => {
     const answer = '[Source: UPLOADED DOCUMENT, Section: 2] [Source: deal_terms.pdf, Section: 1] [Source: SEEN_EARLIER, Section: 1; Source: NOT_SEEN, Section: 2]';

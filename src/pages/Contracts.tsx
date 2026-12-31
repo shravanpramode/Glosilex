@@ -613,6 +613,13 @@ export const Contracts: React.FC = () => {
                   </div>
                 )}
 
+                {result.citationWarning && (
+                  <div className="flex items-start gap-2.5 px-1 text-xs leading-relaxed" role="note" style={{ color: '#92400e' }}>
+                    <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color: '#f59e0b' }} />
+                    <span>{result.citationWarning}</span>
+                  </div>
+                )}
+
                 {/* ── Risk banner ── */}
                 <div className="rounded-2xl border overflow-hidden" style={{ background: T.surface, borderColor: T.border }}>
                   <RSection icon={<TrendingUp className="w-3.5 h-3.5" />} title="Risk Assessment" subtitle="Overall contract compliance posture" />

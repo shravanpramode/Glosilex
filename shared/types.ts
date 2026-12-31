@@ -88,6 +88,8 @@ export interface ContractResult {
   confidenceNote?: string;
   retrievalWarning?: boolean;
   retrievalWarningMessage?: string;
+  /** Set when a clause cites a document the rule search did not return. */
+  citationWarning?: string;
   contractSummary?: {
     sellerName?: string;
     buyerName?: string;

@@ -59,6 +59,7 @@ export interface NormalizedReport {
     jurisdictionTags: string[];
   }>;
   citations: string[];
+  citationWarning?: string;
   chunksUsed?: any[];
   dualJurisdiction?: boolean;
   rawData?: any;  
@@ -199,6 +200,7 @@ export function normalizeContractResult(
     contractSummary: result.contractSummary,
     gapList,
     citations: result.clauseAudit.map(c => c.citation).filter(c => c && c !== 'N/A'),
+    citationWarning: result.citationWarning,
     chunksUsed: result.chunksUsed,
     rawData: result
   };

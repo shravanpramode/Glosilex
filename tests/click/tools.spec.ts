@@ -67,6 +67,7 @@ for (const gemini of ['no_credit_402', 'no_credit_429']) {
     const start = Date.now();
     await ask(page);
     await expect(page.getByText(/run out of credit/)).toBeVisible({ timeout: 4_000 });
+    await expect(page.getByText('UNKNOWN')).toHaveCount(0);
     expect(Date.now() - start).toBeLessThan(5_000);
     await expect(page.getByText(/Trying again in/)).toHaveCount(0);
     expect(await calls('gemini')).toHaveLength(1);
@@ -141,6 +142,19 @@ test('Contracts: upload a file, get a result', async ({ page }) => {
   await page.getByRole('button', { name: /Analyse Contract/ }).click();
   await expect(page.getByText('Test contract summary.').first()).toBeVisible();
   await expect(page.getByText('Test replacement clause.').first()).toBeVisible();
+  await expect(page.getByText('Check these clauses')).toHaveCount(0);
+});
+
+test('Contracts: a citation the search did not return is pointed out, in the report too', async ({ page }) => {
+  await setMode({ gemini: 'unseen_source' });
+  await page.goto('/contracts');
+  await page.locator('input[type=file]').setInputFiles({ name: 'test.txt', mimeType: 'text/plain', buffer: Buffer.from('Test contract text.') });
+  await page.getByRole('button', { name: /Analyse Contract/ }).click();
+  const warning = page.getByRole('note').filter({ hasText: 'Check these clauses: Re-Export Restrictions (TEST_NEVER_FOUND)' });
+  await expect(warning).toBeVisible();
+  await page.getByRole('button', { name: /Report/ }).last().click();
+  await expect(page).toHaveURL(/report/);
+  await expect(warning).toBeVisible();
 });
 
 test('Contracts and ICP: no credit shows the message', async ({ page }) => {

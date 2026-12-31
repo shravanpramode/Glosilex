@@ -1,10 +1,21 @@
 import { callModel } from '../answerModel.js';
+import { onlyTheseDocuments, sourcesNotFound } from '../citations.js';
 import { CONTRACT_CHAIN, GLOBAL_SYSTEM_PROMPT } from '../prompts.js';
 import { hypotheticalRule } from '../hyde.js';
 import { formatRules, searchRules } from '../search.js';
 import { ToolError } from '../errors.js';
 import type { Run } from '../run.js';
-import type { ClauseAudit, ContractInput, ContractResult } from '../../shared/types.js';
+import type { ClauseAudit, ContractInput, ContractResult, RuleChunk } from '../../shared/types.js';
+
+/** Names each clause that cites a document the rule search did not return. The contract's own words are left out. */
+export function clauseCitationWarning(clauses: ClauseAudit[], chunks: Pick<RuleChunk, 'document_name'>[]): string | undefined {
+  const found = clauses.flatMap(c => {
+    const missing = sourcesNotFound([c.citation, c.riskReason, c.generatedClauseText].join('\n'), chunks);
+    return missing.length ? [`${c.category} (${missing.join(', ')})`] : [];
+  });
+  if (!found.length) return undefined;
+  return `Check these clauses: ${found.join('; ')}. Each cites a document, shown in brackets, that the rule search did not return for this contract. Treat any point that relies on it as unconfirmed.`;
+}
 
 export async function runContractReview(run: Run, input: ContractInput): Promise<ContractResult> {
   const { contractText, contractName, reviewScope, jurisdictions, partial: partialData } = input;
@@ -87,7 +98,7 @@ export async function runContractReview(run: Run, input: ContractInput): Promise
     }
 
     combinedContext = `SCOMET CONTEXT:\n${scometContext}\n\nEAR CONTEXT:\n${earContext}`;
-    const step2System = `${GLOBAL_SYSTEM_PROMPT}\n\n${CONTRACT_CHAIN.step2_retrieveRequirements.replace('{{context}}', '')}`;
+    const step2System = `${GLOBAL_SYSTEM_PROMPT}\n\n${CONTRACT_CHAIN.step2_retrieveRequirements.replace('{{context}}', '')}${onlyTheseDocuments(allChunks)}`;
     step2Response = await callModel(run, { system: step2System, user: 'Retrieve required clauses', context: combinedContext, temperature: 0.0, json: true });
     run.partial({ lastCompletedStep: 2, extractedClauses, productSummary, extractedClausesString, productSummaryString, step2Response, combinedContext, allChunks: [...allChunks] });
   }
@@ -102,7 +113,7 @@ export async function runContractReview(run: Run, input: ContractInput): Promise
     const step3System = `${GLOBAL_SYSTEM_PROMPT}\n\n${CONTRACT_CHAIN.step3_assessAdequacy
       .replace('{{extracted_clauses}}', () => extractedClausesString)
       .replace('{{product_summary}}', () => productSummaryString)
-      .replace('{{requirements}}', () => step2Response)}`;
+      .replace('{{requirements}}', () => step2Response)}${onlyTheseDocuments(allChunks)}`;
     const step3Response = await callModel(run, { system: step3System, user: 'Assess adequacy of clauses', context: combinedContext, temperature: 0.0, json: true });
     try {
       const parsedStep3 = JSON.parse(step3Response);
@@ -188,7 +199,7 @@ export async function runContractReview(run: Run, input: ContractInput): Promise
             run.progress('Generating compliant clause language...');
       const step5System = `${GLOBAL_SYSTEM_PROMPT}\n\n${CONTRACT_CHAIN.step5_generateLanguage
         .replace('{{gaps}}', () => JSON.stringify(gapList))
-        .replace('{{product_summary}}', () => productSummaryString)}`;
+        .replace('{{product_summary}}', () => productSummaryString)}${onlyTheseDocuments(allChunks)}`;
       const step5Response = await callModel(run, { system: step5System, user: 'Generate clause language', temperature: 0.0, json: true });
 
       try {
@@ -290,6 +301,7 @@ export async function runContractReview(run: Run, input: ContractInput): Promise
   
     return {
       ...finalResult,
+      citationWarning: clauseCitationWarning(finalResult.clauseAudit, allChunks),
       chunksUsed: allChunks
     };
   

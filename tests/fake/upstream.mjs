@@ -71,6 +71,7 @@ export function startFake(port = 0) {
         if (embed) return send(200, { embeddings: [{ values: Array(768).fill(0.01) }], embedding: { values: Array(768).fill(0.01) } });
         const text = mode.gemini === 'broken_json' && json?.generationConfig?.responseMimeType ? '{"clauses": ['
           : mode.gemini === 'no_clauses' && user.startsWith('Assess adequacy') ? '{"clauses": []}' : mode.gemini === 'raw_math' ? reply(system, user).replace('It matches', () => String.raw`The limit is $\ge 5 \times 10^5\text{ rads}$. It matches`)
+          : mode.gemini === 'unseen_source' && user.startsWith('Assess adequacy') ? JSON.stringify({ clauses: clauses.map((c, i) => (i === 2 ? { ...c, citation: '[Source: TEST_NEVER_FOUND, Section: 1]' } : c)) })
           : mode.gemini === 'unseen_source' ? reply(system, user).replace('6. CITATIONS:', '6. CITATIONS: [Source: TEST_NEVER_FOUND, Section: 1]') : reply(system, user);
         const answer = () => send(200, { candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: mode.gemini === 'cut_off' ? 'MAX_TOKENS' : 'STOP' }] });
         return mode.slowMs ? setTimeout(answer, mode.slowMs) : answer();
